@@ -1,5 +1,9 @@
 name: Reduce AI Costs
 description: Review AI model changes at current list and Cheaper Inference rates without running application code
+author: Cheaper Inference
+branding:
+  icon: trending-down
+  color: green
 inputs:
   root:
     description: Directory containing the proposed checkout, relative to the workspace

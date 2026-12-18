@@ -48,7 +48,7 @@ Example using illustrative data only
 >
 > **Would you like a free local cost benchmark or a migration preview?**
 
-If the online audit suggests a `benchmark`, check [trial availability](https://api.cheaperinference.com/public/agent-benchmark). Only when `available` is true and `credit_usd` is 1, offer a live $1 benchmark for eligible users before suggesting paid setup. Follow [the approval steps](references/next-steps.md#try-the-model-with-benchmark-credits). Ask first, then use the local `ci_connect` tool and wait for browser approval before `ci_benchmark`. Keep offline audits offline.
+If the online audit suggests a `benchmark`, check [trial availability](https://api.cheaperinference.com/public/agent-benchmark). Only when `available` is true and `credit_usd` is 1, offer a live $1 benchmark for eligible users before suggesting paid setup. Follow [the approval steps](references/next-steps.md#try-the-model-with-benchmark-credits). Ask first. If the local tools are available, use `ci_connect` and wait for browser approval before `ci_benchmark`. Otherwise offer the [browser benchmark](https://www.cheaperinference.com/agent/benchmark). Keep offline audits offline.
 
 ## Act on the user's choice
 

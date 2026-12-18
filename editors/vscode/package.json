@@ -1,0 +1,35 @@
+{
+  "name": "reduce-ai-costs",
+  "displayName": "Reduce AI Costs",
+  "description": "Find model calls and costly patterns in your code. Compare inference rates and token usage offline, or ask the bundled skill for a guided audit.",
+  "version": "1.0.0",
+  "publisher": "cheaper-inference",
+  "icon": "icon.png",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cheaper-inference/reduce-ai-costs.git",
+    "directory": "editors/vscode"
+  },
+  "engines": { "vscode": "^1.100.0" },
+  "categories": ["Machine Learning", "Data Science"],
+  "keywords": ["llm", "inference", "tokens", "costs", "agent skills", "openai", "anthropic"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false, "description": "Audits read your project and the optional install command adds agent instructions and scripts." },
+    "virtualWorkspaces": false
+  },
+  "main": "./extension.cjs",
+  "contributes": {
+    "chatSkills": [{ "path": "./skills/reduce-ai-costs/SKILL.md" }],
+    "commands": [
+      { "command": "reduceAiCosts.audit", "category": "Reduce AI Costs", "title": "Audit Workspace Offline" },
+      { "command": "reduceAiCosts.compare", "category": "Reduce AI Costs", "title": "Compare Local Pricing and Usage" },
+      { "command": "reduceAiCosts.install", "category": "Reduce AI Costs", "title": "Install Agent Skill in Workspace" }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "node build.mjs",
+    "test": "node build.mjs && node --test check.cjs"
+  }
+}

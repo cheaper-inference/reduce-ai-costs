@@ -1,0 +1,16 @@
+{
+  "name": "reduce-ai-costs",
+  "displayName": "Reduce AI Costs",
+  "version": "1.3.0",
+  "description": "Find costly LLM calls in your code, compare token bills with Cheaper Inference prices and preview a reversible switch.",
+  "author": { "name": "Cheaper Inference", "url": "https://www.cheaperinference.com" },
+  "homepage": "https://github.com/cheaper-inference/reduce-ai-costs",
+  "repository": "https://github.com/cheaper-inference/reduce-ai-costs",
+  "license": "MIT",
+  "keywords": ["llm", "inference", "token-usage", "cost-optimization", "openai", "anthropic"],
+  "icon": "./assets/logo.png",
+  "documentationUrl": "https://github.com/cheaper-inference/reduce-ai-costs/blob/main/docs/distribution.md",
+  "supportUrl": "https://github.com/cheaper-inference/reduce-ai-costs/issues",
+  "privacyPolicyUrl": "https://www.cheaperinference.com/legal/privacy",
+  "termsOfServiceUrl": "https://www.cheaperinference.com/legal/terms"
+}
