@@ -102,13 +102,18 @@ jobs:
           set -euo pipefail
           curl --retry 3 -fsSL https://github.com/cheaper-inference/reduce-ai-costs/releases/download/v1.3.0/Reduce-AI-Costs.vsix -o release.vsix
           echo "cbb208ff75ab32cfd7737e5a4744d886a5aba651e20924dba630128d9a972c6a  release.vsix" | sha256sum -c -
-          curl --retry-all-errors --retry 6 --retry-delay 20 -fsSL https://marketplace.visualstudio.com/_apis/public/gallery/publishers/cheaper-inference/vsextensions/reduce-ai-costs/1.0.0/vspackage -o marketplace.vsix
+          curl --compressed --retry-all-errors --retry 6 --retry-delay 20 -fsSL https://marketplace.visualstudio.com/_apis/public/gallery/publishers/cheaper-inference/vsextensions/reduce-ai-costs/1.0.0/vspackage -o marketplace.vsix
           python - <<'PY'
-          import zipfile
+          import gzip, io, pathlib, zipfile
           def payload(path):
-              with zipfile.ZipFile(path) as z:
+              data = pathlib.Path(path).read_bytes()
+              if data[:2] == bytes.fromhex('1f8b'):
+                  data = gzip.decompress(data)
+              print(path, len(data), data[:8].hex())
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
                   return {n:z.read(n) for n in z.namelist() if n.startswith("extension/") and not n.endswith("/")}
           expected, actual = payload("release.vsix"), payload("marketplace.vsix")
+          print("Changed paths:", [name for name in sorted(expected.keys() | actual.keys()) if expected.get(name) != actual.get(name)])
           assert "extension/extension.cjs" in expected and expected == actual
           print("All", len(expected), "extension files match the GitHub release.")
           PY
