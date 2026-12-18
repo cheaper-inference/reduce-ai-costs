@@ -81,13 +81,13 @@
       <button class="primary" id="submit" type="submit">Compare costs <span aria-hidden="true">→</span></button>
     </div>
   </form>
-  <p class="resources hide-print">Working from code? <a href="https://github.com/cheaper-inference/reduce-ai-costs" rel="noopener noreferrer" target="_blank">Run the local audit</a> or <a href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/imports.md" rel="noopener noreferrer" target="_blank">see supported export formats</a>.</p>
+  <p class="resources hide-print"><a href="https://github.com/cheaper-inference/reduce-ai-costs#install-the-skill" rel="noopener noreferrer" target="_blank">Install the agent skill</a> · <a href="https://pypi.org/project/reduce-ai-costs/" rel="noopener noreferrer" target="_blank">Get the Python package</a> · <a href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/imports.md" rel="noopener noreferrer" target="_blank">Supported export formats</a>.</p>
 </div>
 <div id="results" hidden tabindex="-1"></div>
 <section hidden id="follow-up" class="hide-print">
   <h2>Check your application</h2>
-  <p>Run this command from your project folder to check model calls, SDKs and required features. Your code stays on your computer. The only audit request downloads the public price list.</p>
-  <pre><code>npx github:cheaper-inference/reduce-ai-costs#v1.1.0 --no-discover</code></pre>
+  <p>Run this command in your project folder with Node.js 18.3+ and npm to check model calls, SDKs and required features. Your code stays on your computer. The only audit request downloads the public price list.</p>
+  <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v{{version}} --no-discover</code></pre>
   <div class="next-links">
     <a href="https://github.com/cheaper-inference/reduce-ai-costs#compare-your-own-bill" rel="noopener noreferrer" target="_blank">Compare with your code ↗</a>
     <a id="test-guide" href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/benchmark.md" rel="noopener noreferrer" target="_blank">Plan a benchmark ↗</a>

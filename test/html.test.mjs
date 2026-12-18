@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { runInNewContext, Script } from 'node:vm';
@@ -117,6 +118,14 @@ const rates = {
   reference_cache_read_per_million: 0.5, reference_cache_write_per_million: 4,
 };
 const catalog = { models: [rates, { ...rates, id: 'claude-test', supported_endpoints: ['/v1/messages'] }] };
+
+test('calculator links to the current CLI release, agent skill and Python package', async () => {
+  const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  const html = await buildBrowserHTML();
+  assert.ok(html.includes(`https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v${version} --no-discover`));
+  assert.ok(html.includes('https://github.com/cheaper-inference/reduce-ai-costs#install-the-skill'));
+  assert.ok(html.includes('https://pypi.org/project/reduce-ai-costs/'));
+});
 
 test('standalone calculator runs demo, manual, OpenAI CSV and Anthropic JSONL against local rates', async () => {
   const html = await buildBrowserHTML();

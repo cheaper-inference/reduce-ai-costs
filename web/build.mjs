@@ -19,6 +19,9 @@ async function browserModule(name, bindings) {
 }
 
 export async function buildBrowserHTML() {
+  const { version } = JSON.parse(await read('../package.json'));
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Expected a release version.');
+  const body = (await read('form.html')).replace('{{version}}', version);
   const example = async name => JSON.parse(await read('../examples/shop/' + name + '.json'));
   const demo = JSON.stringify({ usage: await example('usage'), catalog: await example('catalog') })
     .replaceAll('<', '\\u003c');
@@ -30,7 +33,7 @@ ${await browserModule('insights', 'insights')}
 const view = (${reportView.toString()})();
 (${startCalculator.toString()})({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, view, demo: ${demo} });`;
   new Script(script, { filename: 'calculator.js' });
-  return documentShell({ title: 'AI cost calculator', body: await read('form.html'),
+  return documentShell({ title: 'AI cost calculator', body,
     script, web: true, css: await read('style.css') });
 }
 
