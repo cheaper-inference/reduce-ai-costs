@@ -74,9 +74,9 @@ test('untrusted names, diagnostics and source paths stay outside the offline scr
 
 // A minimal DOM for the generated program. We exercise its event handlers and
 // actual embedded import/pricing modules without a browser or network dependency.
-function calculator(script, catalog) {
+function calculator(script, catalog, headers) {
   const nodes = Object.create(null);
-  const get = key => nodes[key] ??= { hidden: false, focus() {}, querySelector() { return null; } };
+  const get = key => nodes[key] ??= { hidden: false, focus() {}, removeAttribute(name) { delete this[name]; }, querySelector() { return null; } };
   const modes = ['manual', 'file', 'paste'].map(mode => ({ dataset: { mode }, setAttribute() {} }));
   const entries = [];
   get('calculator').querySelectorAll = () => modes;
@@ -94,7 +94,7 @@ function calculator(script, catalog) {
     setTimeout, clearTimeout, AbortController,
     fetch: async (...args) => {
       calls.push(args);
-      return { ok: true, json: async () => catalog };
+      return { ok: true, headers, json: async () => catalog };
     },
   });
   async function submit(mode, text) {
@@ -137,7 +137,7 @@ test('standalone calculator runs demo, manual, OpenAI CSV and Anthropic JSONL ag
   assert.match(anthropic, /2 of 2 requests/);
   assert.match(anthropic, /\$0.00165 less/);
   assert.doesNotMatch(anthropic, /private input|per year/);
-  assert.equal(get('credit').hidden, false);
+  assert.equal(get('credit').hidden, true);
   await submit('manual', { model: rates.id, input: 1000000, output: 0, current_usd: 0.25 });
   assert.equal(get('credit').hidden, true);
   assert.equal(get('test-guide').hidden, true);
@@ -188,4 +188,31 @@ test('the offline report updates the estimate on presets, individual toggles and
   assert.match(headline(), /\$180 more per year/);
   buttons[0].onclick();
   assert.match(headline(), /\$180 saved per year/);
+});
+
+
+test('browser offers a self-service test only for eligible live savings and clears it on a local report', async () => {
+  const headers = new Headers({ 'X-CI-Agent-Benchmark': 'https://api.cheaperinference.com/public/agent-benchmark' });
+  const { get, calls, submit } = calculator(verifiedScript(await buildBrowserHTML()), catalog, headers);
+  get('source').value = 'live';
+  get('source').onchange();
+  const usage = { model: rates.id, input: 1000000, output: 1000000, current_usd: 10 };
+  await submit('manual', usage);
+  assert.equal(get('credit').hidden, false);
+  assert.equal(get('credit').href, 'https://www.cheaperinference.com/agent/benchmark?model=gpt-5.4-mini');
+  assert.match(get('credit').textContent, /\$1/);
+  get('source').value = 'local';
+  get('source').onchange();
+  await submit('manual', usage);
+  assert.equal(get('credit').hidden, true);
+  assert.equal(get('credit').href, undefined);
+  assert.equal(calls.length, 1);
+});
+
+test('saved reports use a fixed browser destination and omit trial links from shareable reports', () => {
+  const report = { rows: [{ ...lower, issues: [] }],
+    benchmark: { model: 'lab/test', browser_url: 'https://attacker.invalid' } };
+  assert.match(markup(report), /https:\/\/www\.cheaperinference\.com\/agent\/benchmark\?model=lab%2Ftest/);
+  assert.doesNotMatch(markup(report), /attacker/);
+  assert.doesNotMatch(renderHTML(report, { anonymous: true }), /lab%2Ftest|lab\/test|attacker/);
 });

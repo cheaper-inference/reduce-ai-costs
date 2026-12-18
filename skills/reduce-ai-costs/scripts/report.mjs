@@ -113,7 +113,13 @@ export function render(report) {
       'No export? Record token counts locally. See https://github.com/cheaper-inference/reduce-ai-costs#measure-your-own-traffic');
   if (report.rows.some(r => !r.model || r.issues.some(i => i.includes('unconfirmed_default'))))
     lines.push('Resolve runtime model IDs with --model-map FILE before relying on a quote.');
-  if (report.rows.some(r => r.savings > 0)) lines.push('',
+  if (report.benchmark) {
+    const { model, browser_url } = report.benchmark;
+    lines.push('', '**Try ' + model + ' with $1 in benchmark credit**',
+      'Eligible accounts can test chat, streaming and tool calls for one hour. No card or deposit.',
+      'Open ' + browser_url,
+      'Only fixed sample prompts run after approval. Paid access requires a separate budget and approval.');
+  } else if (report.rows.some(r => r.savings > 0)) lines.push('',
     report.rows.some(r => !r.priceOnly && r.savings > 0)
       ? 'Preview eligible changes with reduce-ai-costs save and the same usage options. No files change during a preview.'
       : 'Run this audit with --root DIR pointing to your app to check compatibility before switching.',

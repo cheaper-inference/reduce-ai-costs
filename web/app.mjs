@@ -1,6 +1,6 @@
 // Dependencies are supplied by build.mjs. No filesystem imports or remote
 // scripts are needed to run the generated file directly from disk.
-export function startCalculator({ normalizeUsage, validateUsage, compare, insights, view, demo }) {
+export function startCalculator({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, view, demo }) {
   const get = id => document.getElementById(id);
   const form = get('calculator');
   const nav = document.querySelector('nav');
@@ -69,7 +69,7 @@ export function startCalculator({ normalizeUsage, validateUsage, compare, insigh
         cache: 'no-store', headers: { accept: 'application/json' },
       });
       if (!response.ok) throw new Error('Unable to retrieve prices.');
-      return { catalog: await response.json(), source: catalogURL + ' at ' + new Date().toISOString() };
+      return { catalog: await response.json(), headers: response.headers, source: catalogURL + ' at ' + new Date().toISOString() };
     } catch {
       throw new Error('Could not load live prices. Retry or choose Local catalog JSON and open a saved copy of ' + catalogURL + '.');
     } finally {
@@ -77,7 +77,7 @@ export function startCalculator({ normalizeUsage, validateUsage, compare, insigh
     }
   }
 
-  function showReport(usage, { catalog, source }, illustrative = false) {
+  function showReport(usage, { catalog, headers, source }, illustrative = false) {
     const inventory = { calls: [], sdks: [], files: 0, warnings: [] };
     const report = compare(inventory, catalog, usage);
     report.insights = insights(inventory, usage);
@@ -85,7 +85,17 @@ export function startCalculator({ normalizeUsage, validateUsage, compare, insigh
     root.innerHTML = view.markup({ ...report, source, demo: illustrative });
     view.activate(root);
     nav.hidden = root.hidden = get('follow-up').hidden = false;
-    get('credit').hidden = get('test-guide').hidden = !report.rows.some(r => r.savings > 0);
+    get('test-guide').hidden = !report.rows.some(r => r.savings > 0);
+    const trial = benchmarkOffer(headers, catalog, report.rows);
+    const credit = get('credit');
+    credit.hidden = !trial;
+    if (trial) {
+      credit.href = trial.browser_url;
+      credit.textContent = 'Test ' + trial.model + ' with $1 in free credit if eligible ↗';
+    } else {
+      credit.removeAttribute('href');
+      credit.textContent = '';
+    }
     get('editor').hidden = true;
     root.focus({ preventScroll: true });
     window.scrollTo(0, 0);

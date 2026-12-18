@@ -61,6 +61,10 @@ reduce-ai-costs --usage ./ai-usage.json
 
 For a fixed commit, replace `v1.2.0` with its commit SHA. To build a wheel and source archive from a checkout, run `python -m build` with the Python `build` package installed. GitHub installation works independently of a PyPI release.
 
+## Find a trial after an audit
+
+With the current source version, online `analyze_ai_costs` results can include a `benchmark` suggestion for a lower-cost chat model. The read-only MCP server cannot spend or grant access. [Check current availability](https://api.cheaperinference.com/public/agent-benchmark) before offering the trial. For eligible users, the [local agent tools](../skills/reduce-ai-costs/references/next-steps.md#try-the-model-with-benchmark-credits) handle approval and report measured costs. An audit alone never authorizes a live request.
+
 ## Local MCP server
 
 Use a trusted checkout and configure your MCP client to launch `node` with absolute paths. For example, a client with a JSON server configuration can start in offline mode.

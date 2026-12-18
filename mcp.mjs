@@ -56,7 +56,7 @@ catch {
 const tool = {
   name: 'analyze_ai_costs',
   description: 'Audit the configured application for model usage and compatible savings. ' +
-    (config.online ? 'Downloads public prices without uploading project data.' : 'Runs offline.'),
+    (config.online ? 'Downloads public prices and identifies eligible benchmark options without uploading project data or running inference.' : 'Runs offline.'),
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: config.online },
 };
@@ -78,7 +78,7 @@ function summarize(report) {
     sampleOnly: report.sampleOnly, coverage: report.coverage,
     insights: report.insights?.slice(0, 12).map(({ category, title, detail, action, model }) =>
       ({ category, title, detail, action, model })),
-    totals: report.totals, warningCount: report.warnings.length, rowCount: report.rows?.length,
+    totals: report.totals, benchmark: report.benchmark, warningCount: report.warnings.length, rowCount: report.rows?.length,
     rows, callCount: report.calls?.length, calls: report.calls?.slice(0, 50).map(call),
     truncated: report.insights?.length > 12 || (report.rows ? report.rows.length > 25 || report.rows.some(r => r.calls.length > 3)
       : report.calls.length > 50),
@@ -86,7 +86,7 @@ function summarize(report) {
   const text = JSON.stringify(out);
   if (Buffer.byteLength(text) <= 48 * 1024) return text;
   return JSON.stringify({ files: out.files, totals: out.totals, source: out.source,
-    days: out.days, sampleOnly: out.sampleOnly, coverage: out.coverage, truncated: true });
+    days: out.days, sampleOnly: out.sampleOnly, coverage: out.coverage, benchmark: out.benchmark, truncated: true });
 }
 
 async function analyze() {

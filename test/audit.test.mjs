@@ -72,3 +72,31 @@ test('report distinguishes snapshots, offline scans and unavailable pricing', as
   assert.match(invalid.stderr, /Invalid usage/);
   assert.equal(run(['--help']).status, 0);
 });
+
+test('an eligible live catalog offers a fixed-prompt benchmark for a saving model without running it', async t => {
+  const run = await app(t);
+  const rates = { ...catalog.models[0], supported_endpoints: ['/v1/responses', '/v1/chat/completions'] };
+  const advertised = 'https://api.cheaperinference.com/public/agent-benchmark';
+  function mock(model, header = advertised) {
+    return `async (url, opts) => {
+      if (url !== 'https://api.cheaperinference.com/public/models' || opts.body || globalThis.requested) process.exit(8);
+      globalThis.requested = true;
+      return { ok: true, headers: new Headers({ 'X-CI-Agent-Benchmark': ${JSON.stringify(header)} }),
+        json: async () => ({ models: [${JSON.stringify(model)}] }) };
+    }`;
+  }
+  const args = ['--usage', '-', '--json'];
+  const report = JSON.parse(run(args, mock(rates)).stdout);
+  assert.equal(report.benchmark.model, 'example');
+  assert.equal(report.benchmark.browser_url, 'https://www.cheaperinference.com/agent/benchmark?model=example');
+  assert.match(report.benchmark.instructions, /ci_connect.*ci_benchmark/);
+  assert.match(run(['--usage', '-'], mock(rates)).stdout, /\$1 in benchmark credit/);
+  assert.equal(JSON.parse(run(args, mock(rates, 'https://other.example/')).stdout).benchmark, undefined);
+  assert.equal(JSON.parse(run(args, mock(catalog.models[0])).stdout).benchmark, undefined);
+  assert.equal(JSON.parse(run(args, mock({ ...rates, input_per_million: 9 })).stdout).benchmark, undefined);
+  const snapshot = run(['--catalog', '-', '--json'], '() => process.exit(9)', {
+    headers: { 'X-CI-Agent-Benchmark': advertised }, models: [rates], benchmark: { available: true },
+  });
+  assert.equal(snapshot.status, 0);
+  assert.equal(JSON.parse(snapshot.stdout).benchmark, undefined);
+});

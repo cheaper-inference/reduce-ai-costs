@@ -24,11 +24,11 @@ export async function buildBrowserHTML() {
     .replaceAll('<', '\\u003c');
   const script = `"use strict";
 ${modelId.toString()}
-${await browserModule('compare', 'compare, validateUsage')}
+${await browserModule('compare', 'compare, validateUsage, benchmarkOffer')}
 ${await browserModule('imports', 'normalizeUsage')}
 ${await browserModule('insights', 'insights')}
 const view = (${reportView.toString()})();
-(${startCalculator.toString()})({ normalizeUsage, validateUsage, compare, insights, view, demo: ${demo} });`;
+(${startCalculator.toString()})({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, view, demo: ${demo} });`;
   new Script(script, { filename: 'calculator.js' });
   return documentShell({ title: 'AI cost calculator', body: await read('form.html'),
     script, web: true, css: await read('style.css') });
