@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.cheaperinference.com/public/models; script-src 'sha256-maeJJOiHrnCnEkWCmkHZoGXLOTVRyJ0C46h0O6Fk2v8='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.cheaperinference.com/public/models; script-src 'sha256-dH+b38CmVjWsDTv1SP4jZ99mfHMz7Z0K1VMmCNNIjdk='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>AI cost calculator | Cheaper Inference</title>
 <style>
 :root { color-scheme: light; --ink: #151713; --muted: #5c6057; --line: #d6d8cc; --paper: #f7f7f2; --lime: #c5f66c; --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace }
@@ -176,6 +176,15 @@ button.primary { font-size: 16px; padding: 12px 21px }
   .submit { flex-direction: column-reverse; text-align: center }
   .submit .primary { width: 100% }
 }
+
+.resources { color: var(--muted); margin: 22px auto; font-size: 14px; text-align: center }
+.resources a, .next-links a { color: var(--ink); text-underline-offset: 3px }
+#follow-up { background: white; border-radius: 16px; border: 1px solid var(--line); padding: clamp(18px, 3vw, 32px); margin: 24px 0 44px }
+#follow-up p { margin: 12px 0 }
+#follow-up pre { margin: 18px 0; color: white; background: var(--ink); padding: 15px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
+#follow-up code { color: inherit; background: transparent; padding: 0 }
+.next-links { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; font-size: 14px; font-weight: 600 }
+.next-links a:first-child { padding: 10px 14px; border: 1px solid #adcf72; background: var(--lime); border-radius: 9px; text-decoration: none }
 </style>
 </head><body>
 <header><div class="brand"><span aria-hidden="true">CI</span>Cheaper Inference</div>
@@ -263,8 +272,19 @@ button.primary { font-size: 16px; padding: 12px 21px }
       <button class="primary" id="submit" type="submit">Compare costs <span aria-hidden="true">→</span></button>
     </div>
   </form>
+  <p class="resources hide-print">Working from code? <a href="https://github.com/cheaper-inference/reduce-ai-costs" rel="noopener noreferrer" target="_blank">Run the local audit</a> or <a href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/imports.md" rel="noopener noreferrer" target="_blank">see supported export formats</a>.</p>
 </div>
 <div id="results" hidden tabindex="-1"></div>
+<section hidden id="follow-up" class="hide-print">
+  <h2>Check your application</h2>
+  <p>Run this command from your project folder to check model calls, SDKs and required features. Your code stays on your computer. The only audit request downloads the public price list.</p>
+  <pre><code>npx github:cheaper-inference/reduce-ai-costs#v1.1.0 --no-discover</code></pre>
+  <div class="next-links">
+    <a href="https://github.com/cheaper-inference/reduce-ai-costs#compare-your-own-bill" rel="noopener noreferrer" target="_blank">Compare with your code ↗</a>
+    <a id="test-guide" href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/benchmark.md" rel="noopener noreferrer" target="_blank">Plan a benchmark ↗</a>
+    <a id="credit" href="https://www.cheaperinference.com/free" rel="noopener noreferrer" target="_blank">Request benchmark credits ↗</a>
+  </div>
+</section>
 </main>
 <script>"use strict";
 function modelId(value) {
@@ -1305,7 +1325,8 @@ const view = (function reportView() {
     const root = get('results');
     root.innerHTML = view.markup({ ...report, source, demo: illustrative });
     view.activate(root);
-    nav.hidden = root.hidden = false;
+    nav.hidden = root.hidden = get('follow-up').hidden = false;
+    get('credit').hidden = get('test-guide').hidden = !report.rows.some(r => r.savings > 0);
     get('editor').hidden = true;
     root.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -1323,7 +1344,7 @@ const view = (function reportView() {
   get('demo').onclick = () => showReport(demo.usage, { catalog: demo.catalog, source: 'Illustrative example' }, true);
   get('edit').onclick = () => {
     get('editor').hidden = false;
-    nav.hidden = get('results').hidden = true;
+    nav.hidden = get('results').hidden = get('follow-up').hidden = true;
     get('results').replaceChildren();
     window.scrollTo(0, 0);
     form.querySelector('[aria-pressed=true]').focus({ preventScroll: true });

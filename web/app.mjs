@@ -84,7 +84,8 @@ export function startCalculator({ normalizeUsage, validateUsage, compare, insigh
     const root = get('results');
     root.innerHTML = view.markup({ ...report, source, demo: illustrative });
     view.activate(root);
-    nav.hidden = root.hidden = false;
+    nav.hidden = root.hidden = get('follow-up').hidden = false;
+    get('credit').hidden = get('test-guide').hidden = !report.rows.some(r => r.savings > 0);
     get('editor').hidden = true;
     root.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -102,7 +103,7 @@ export function startCalculator({ normalizeUsage, validateUsage, compare, insigh
   get('demo').onclick = () => showReport(demo.usage, { catalog: demo.catalog, source: 'Illustrative example' }, true);
   get('edit').onclick = () => {
     get('editor').hidden = false;
-    nav.hidden = get('results').hidden = true;
+    nav.hidden = get('results').hidden = get('follow-up').hidden = true;
     get('results').replaceChildren();
     window.scrollTo(0, 0);
     form.querySelector('[aria-pressed=true]').focus({ preventScroll: true });

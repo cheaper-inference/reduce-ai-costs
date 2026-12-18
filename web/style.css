@@ -47,3 +47,12 @@ button.primary { font-size: 16px; padding: 12px 21px }
   .submit { flex-direction: column-reverse; text-align: center }
   .submit .primary { width: 100% }
 }
+
+.resources { color: var(--muted); margin: 22px auto; font-size: 14px; text-align: center }
+.resources a, .next-links a { color: var(--ink); text-underline-offset: 3px }
+#follow-up { background: white; border-radius: 16px; border: 1px solid var(--line); padding: clamp(18px, 3vw, 32px); margin: 24px 0 44px }
+#follow-up p { margin: 12px 0 }
+#follow-up pre { margin: 18px 0; color: white; background: var(--ink); padding: 15px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
+#follow-up code { color: inherit; background: transparent; padding: 0 }
+.next-links { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; font-size: 14px; font-weight: 600 }
+.next-links a:first-child { padding: 10px 14px; border: 1px solid #adcf72; background: var(--lime); border-radius: 9px; text-decoration: none }

@@ -131,6 +131,10 @@ test('standalone calculator runs demo, manual, OpenAI CSV and Anthropic JSONL ag
   assert.match(anthropic, /2 of 2 requests/);
   assert.match(anthropic, /\$0.00165 less/);
   assert.doesNotMatch(anthropic, /private input|per year/);
+  assert.equal(get('credit').hidden, false);
+  await submit('manual', { model: rates.id, input: 1000000, output: 0, current_usd: 0.25 });
+  assert.equal(get('credit').hidden, true);
+  assert.equal(get('test-guide').hidden, true);
   assert.equal(calls.length, 0);
 });
 

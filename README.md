@@ -2,7 +2,7 @@
 
 Find out which model calls are worth moving to [Cheaper Inference](https://www.cheaperinference.com), how much you could save and where your app might be wasting tokens. Run the audit locally without creating an account, entering an API key or changing your application.
 
-**[Browser calculator](https://cheaper-inference.github.io/reduce-ai-costs/)** · [Agent setup](docs/distribution.md) · [Supported exports](skills/reduce-ai-costs/references/imports.md) · [Benchmark](skills/reduce-ai-costs/references/benchmark.md) · [Migration](skills/reduce-ai-costs/references/migrate.md) · [GitHub Action](docs/monitoring.md)
+**[Browser calculator](https://cheaper-inference-reduce-ai-costs.vercel.app/)** · [Downloads](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.1.0) · [Agent setup](docs/distribution.md) · [Supported exports](skills/reduce-ai-costs/references/imports.md) · [Benchmark](skills/reduce-ai-costs/references/benchmark.md) · [Migration](skills/reduce-ai-costs/references/migrate.md) · [GitHub Action](docs/monitoring.md)
 
 ## Try it in 30 seconds
 

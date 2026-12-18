@@ -2,6 +2,24 @@
 
 All entry points use the same local Node.js scanner. Install Node.js 18.3 or newer on the machine or container running the audit. Use a maintained Node LTS release when possible. The audit needs no Cheaper Inference key.
 
+## Install a pinned release
+
+Use the [release downloads](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.1.0) for the single-file calculator, agent ZIP, npm archive, Python wheel, Python source archive and SHA-256 checksums. The downloads use a fixed commit in the same public repository. The calculator can run from disk. Save the raw page with the `.html` extension. Check the sums of the packages you download against `SHA256SUMS`.
+
+With Node.js on PATH, choose the installed-package command for your tool.
+
+```sh
+npx --offline --yes ./reduce-ai-costs-1.1.0.tgz --demo
+uvx --from ./reduce_ai_costs-1.1.0-py3-none-any.whl reduce-ai-costs --demo
+```
+
+For Git installs without a separate registry, pin the release tag.
+
+```sh
+npx github:cheaper-inference/reduce-ai-costs#v1.1.0 --demo
+uvx --from git+https://github.com/cheaper-inference/reduce-ai-costs.git@v1.1.0 reduce-ai-costs --demo
+```
+
 ## Coding agents
 
 From the application directory, install only the skill with the [Skills CLI](https://skills.sh/docs/cli).
