@@ -56,7 +56,15 @@ Start a fresh session and run `/reduce-ai-costs:reduce-ai-costs`. The plugin sup
 
 ## Cursor and OpenClaw
 
-Run the corresponding command inside the project or OpenClaw workspace. Choose one install method per agent.
+[Reduce AI Costs on ClawHub](https://clawhub.ai/fab-keak/skills/reduce-ai-costs) is published by `@fab-keak`. Read the [security report](https://clawhub.ai/fab-keak/skills/reduce-ai-costs/security-audit) before installing. Version 1.0.0 was flagged for review because the scanner inspected only part of the package and found undeclared tool access. The ClawHub copy uses MIT-0. The GitHub source uses MIT.
+
+```sh
+openclaw skills install @fab-keak/reduce-ai-costs
+```
+
+The scanner runs Node.js and reads project files. Use `--scan-only` for an offline inventory. The default comparison fetches the public price list. Provider reports and live benchmarks can use credentials and network access. Live tests can incur charges. Approve code changes and draft pull requests separately. The optional pull request command runs Git and `gh` with the current environment. Provide only the credentials needed for the task.
+
+If you already have the Reduce AI Costs CLI, choose the matching command in your project or OpenClaw workspace. Use one installation method per agent.
 
 ```sh
 reduce-ai-costs install --agent cursor
