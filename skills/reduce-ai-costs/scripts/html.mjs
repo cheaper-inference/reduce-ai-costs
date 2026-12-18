@@ -153,6 +153,9 @@ export function reportView() {
     return `<div class="report">
       ${report.demo ? '<p class="notice"><b>Illustrative example.</b> Usage and prices are fictional.</p>' : ''}
       ${controls}${warnings}
+      ${report.benchmark?.model && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(report.benchmark.model) ?
+        `<section class="hide-print"><a href="https://www.cheaperinference.com/agent/benchmark?model=${encodeURIComponent(report.benchmark.model)}" rel="noreferrer noopener" target="_blank">Check trial availability for ${escape(report.benchmark.model)} ↗</a>
+        <p>Test chat, streaming and tool calls with sample prompts after browser approval.</p></section>` : ''}
       ${excluded.length ? `<section><h2>${rows.length ? 'Outside the estimate' : 'Models to review'} <small>${excluded.length}</small></h2>${excluded.map(skipped).join('')}</section>` : ''}
       ${report.calls?.length ? `<section><h2>Detected calls</h2>${report.calls.map(c => '<article><b>' + model(c) + '</b>' + locations([c]) + '</article>').join('')}</section>` : ''}
       ${insights.length ? `<section><h2>${findingsTitle} <small>${insights.length}</small></h2>${insights.map(item =>

@@ -269,3 +269,39 @@ export function compare(inventory, catalog, data) {
     } : null,
   };
 }
+
+// Read the availability signal only from the live catalog response. A local
+// export or a catalog field cannot turn the offer on or supply a destination.
+export function benchmarkOffer(headers, catalog, rows) {
+  const availability = 'https://api.cheaperinference.com/public/agent-benchmark';
+  if (headers?.get?.('X-CI-Agent-Benchmark') !== availability || catalog.live === false) return;
+  const eligible = new Set(catalog.models.filter(model => {
+    const endpoints = model.supported_endpoints ?? [model.endpoint];
+    const scopes = model.pricing_scopes ?? [];
+    return model.model_type === 'text' && model.is_visible !== false &&
+      /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(model.id) &&
+      Array.isArray(endpoints) && endpoints.includes('/v1/chat/completions') &&
+      Array.isArray(scopes) && (!scopes.length || scopes.some(entry =>
+        entry?.scope?.protocol === 'chat_completions' && entry.scope.serviceTier !== 'batch'));
+  }).map(model => model.id));
+  // Prefer the largest projected saving. With only a source scan, use a
+  // matched route whose quoted input and output rates compare favorably.
+  const match = rows.filter(row => {
+    if (row.issues.length || !eligible.has(row.catalogId)) return false;
+    if (row.hasUsage) return row.savings > 0;
+    const keys = ['input', 'output'];
+    return keys.every(k => Number.isFinite(row.list?.[k]) && Number.isFinite(row.quote?.[k]) &&
+      row.quote[k] <= row.list[k]) && keys.some(k => row.quote[k] < row.list[k]);
+  }).sort((a, b) => (b.savings ?? 0) - (a.savings ?? 0))[0];
+  if (!match) return;
+  const model = match.catalogId;
+  return {
+    model, availability_url: availability,
+    tool: 'ci_connect', next_tool: 'ci_benchmark', hosted_tool: 'start_free_benchmark',
+    browser_url: 'https://www.cheaperinference.com/agent/benchmark?model=' + encodeURIComponent(model),
+    guide_url: 'https://www.cheaperinference.com/docs/agent-benchmark.md',
+    instructions: 'Offer a $1 trial for eligible accounts. Ask before starting. Use ci_connect and show the matching code. ' +
+      'After browser approval, call ci_benchmark with the local session and this model. ' +
+      'Measure chat, streaming and tool calls with fixed prompts only. Paid use requires separate approval and a budget.',
+  };
+}

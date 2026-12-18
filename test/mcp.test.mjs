@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -10,9 +13,9 @@ const offline = [...app, '--scan-only'];
 const initialize = { id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } };
 const call = { id: 4, method: 'tools/call', params: { name: 'analyze_ai_costs', arguments: {} } };
 
-function run(args, messages) {
+function run(args, messages, env = process.env) {
   const input = messages.map(m => typeof m === 'string' ? m : JSON.stringify({ jsonrpc: '2.0', ...m })).join('\n') + '\n';
-  const r = spawnSync(process.execPath, [entry, ...args], { input, encoding: 'utf8', timeout: 6000 });
+  const r = spawnSync(process.execPath, [entry, ...args], { input, env, encoding: 'utf8', timeout: 6000 });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim().split('\n').map(line => JSON.parse(line));
 }
@@ -67,4 +70,26 @@ test('MCP recovers after a bad request and an oversized frame without echoing in
   const replies = run(offline, ['{', 'a'.repeat(70000), initialize, { method: 'ping', id: 9 }]);
   assert.deepEqual(replies.map(r => r.error?.code ?? r.id), [-32700, -32600, 1, 9]);
   assert.ok(JSON.stringify(replies).length < 1000);
+});
+
+
+test('the read-only MCP reports a live benchmark handoff without making inference calls', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mcp-live-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const mock = join(dir, 'catalog.cjs');
+  await writeFile(mock, `
+    global.fetch = async (url, options) => {
+      if (url !== 'https://api.cheaperinference.com/public/models' || options.body || global.sent) process.exit(9);
+      global.sent = true;
+      return { ok: true, headers: new Headers({ 'X-CI-Agent-Benchmark': 'https://api.cheaperinference.com/public/agent-benchmark' }),
+        json: async () => require(${JSON.stringify(path('examples/shop/catalog.json'))}) };
+    };
+  `);
+  const [, priced] = run([...app, '--usage', path('examples/shop/usage.json')], [initialize, call],
+    { ...process.env, NODE_OPTIONS: '--require ' + JSON.stringify(mock) });
+  const body = JSON.parse(priced.result.content[0].text);
+  assert.equal(body.benchmark.tool, 'ci_connect');
+  assert.equal(body.benchmark.hosted_tool, 'start_free_benchmark');
+  assert.equal(body.benchmark.model, 'gpt-5.4-mini');
+  assert.doesNotMatch(priced.result.content[0].text, /checkout\.py|lookup_delivery_date|order_id|shipping_assistant/);
 });

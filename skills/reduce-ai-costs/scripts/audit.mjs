@@ -2,7 +2,7 @@ import { readFile, writeFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { scan } from './scan.mjs';
-import { compare, validateUsage } from './compare.mjs';
+import { benchmarkOffer, compare, validateUsage } from './compare.mjs';
 import { insights } from './insights.mjs';
 import { render } from './report.mjs';
 
@@ -53,7 +53,7 @@ async function live() {
     headers: { accept: 'application/json' },
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
-  try { return await res.json(); } catch { throw new Error('Invalid public catalog response.'); }
+  try { return { catalog: await res.json(), headers: res.headers }; } catch { throw new Error('Invalid public catalog response.'); }
 }
 
 async function usageFor(args, warnings) {
@@ -96,9 +96,9 @@ async function usageFor(args, warnings) {
 }
 
 async function readCatalog(path) {
-  const catalog = path ? await load(path) : await live();
+  const { catalog, headers } = path ? { catalog: await load(path) } : await live();
   if (!Array.isArray(catalog?.models) || !catalog.models.length) throw new Error('Invalid catalog.');
-  return { catalog, source: path ? 'Local snapshot' : source + ' at ' + new Date().toISOString() };
+  return { catalog, headers, source: path ? 'Local snapshot' : source + ' at ' + new Date().toISOString() };
 }
 
 async function main() {
@@ -150,6 +150,7 @@ async function main() {
     }
     if (!process.exitCode) {
       result = { ...compare(inventory, prices.catalog, usage), insights: suggestions, source: prices.source };
+      result.benchmark = benchmarkOffer(prices.headers, prices.catalog, result.rows);
       if (save) return save.runSave(args, result, prices.catalog, usage, inventory.calls);
       if (process.env.REDUCE_AI_COSTS_DEMO === '1') {
         result.source += ' (illustrative demo only)';

@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.cheaperinference.com/public/models; script-src 'sha256-dH+b38CmVjWsDTv1SP4jZ99mfHMz7Z0K1VMmCNNIjdk='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.cheaperinference.com/public/models; script-src 'sha256-njL+SKTvvkczHqFUlBmPJVHeEMZUL9fjTDFD+0vVL14='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>AI cost calculator | Cheaper Inference</title>
 <style>
 :root { color-scheme: light; --ink: #151713; --muted: #5c6057; --line: #d6d8cc; --paper: #f7f7f2; --lime: #c5f66c; --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace }
@@ -282,7 +282,7 @@ button.primary { font-size: 16px; padding: 12px 21px }
   <div class="next-links">
     <a href="https://github.com/cheaper-inference/reduce-ai-costs#compare-your-own-bill" rel="noopener noreferrer" target="_blank">Compare with your code ↗</a>
     <a id="test-guide" href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/benchmark.md" rel="noopener noreferrer" target="_blank">Plan a benchmark ↗</a>
-    <a id="credit" href="https://www.cheaperinference.com/free" rel="noopener noreferrer" target="_blank">Request benchmark credits ↗</a>
+    <a id="credit" hidden rel="noopener noreferrer" target="_blank"></a>
   </div>
 </section>
 </main>
@@ -292,7 +292,7 @@ function modelId(value) {
   if (/^(?:sk-|ci_live_|ci_test_|AIza|gh[pousr]_|AKIA|eyJ)|[a-zA-Z0-9]{32}/.test(value)) return null;
   return value;
 }
-const { compare, validateUsage } = (() => {
+const { compare, validateUsage, benchmarkOffer } = (() => {
 // All amounts are USD. Usage buckets are mutually exclusive.
 const buckets = ['input', 'output', 'cache_read', 'cache_write'];
 const endpoints = {
@@ -562,7 +562,43 @@ function compare(inventory, catalog, data) {
     } : null,
   };
 }
-return { compare, validateUsage };
+
+// Read the availability signal only from the live catalog response. A local
+// export or a catalog field cannot turn the offer on or supply a destination.
+function benchmarkOffer(headers, catalog, rows) {
+  const availability = 'https://api.cheaperinference.com/public/agent-benchmark';
+  if (headers?.get?.('X-CI-Agent-Benchmark') !== availability || catalog.live === false) return;
+  const eligible = new Set(catalog.models.filter(model => {
+    const endpoints = model.supported_endpoints ?? [model.endpoint];
+    const scopes = model.pricing_scopes ?? [];
+    return model.model_type === 'text' && model.is_visible !== false &&
+      /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(model.id) &&
+      Array.isArray(endpoints) && endpoints.includes('/v1/chat/completions') &&
+      Array.isArray(scopes) && (!scopes.length || scopes.some(entry =>
+        entry?.scope?.protocol === 'chat_completions' && entry.scope.serviceTier !== 'batch'));
+  }).map(model => model.id));
+  // Prefer the largest projected saving. With only a source scan, use a
+  // matched route whose quoted input and output rates compare favorably.
+  const match = rows.filter(row => {
+    if (row.issues.length || !eligible.has(row.catalogId)) return false;
+    if (row.hasUsage) return row.savings > 0;
+    const keys = ['input', 'output'];
+    return keys.every(k => Number.isFinite(row.list?.[k]) && Number.isFinite(row.quote?.[k]) &&
+      row.quote[k] <= row.list[k]) && keys.some(k => row.quote[k] < row.list[k]);
+  }).sort((a, b) => (b.savings ?? 0) - (a.savings ?? 0))[0];
+  if (!match) return;
+  const model = match.catalogId;
+  return {
+    model, availability_url: availability,
+    tool: 'ci_connect', next_tool: 'ci_benchmark', hosted_tool: 'start_free_benchmark',
+    browser_url: 'https://www.cheaperinference.com/agent/benchmark?model=' + encodeURIComponent(model),
+    guide_url: 'https://www.cheaperinference.com/docs/agent-benchmark.md',
+    instructions: 'Offer a $1 trial for eligible accounts. Ask before starting. Use ci_connect and show the matching code. ' +
+      'After browser approval, call ci_benchmark with the local session and this model. ' +
+      'Measure chat, streaming and tool calls with fixed prompts only. Paid use requires separate approval and a budget.',
+  };
+}
+return { compare, validateUsage, benchmarkOffer };
 })();
 const { normalizeUsage } = (() => {
 // Keep the parser usable offline in the browser. Every diagnostic is fixed text:
@@ -1183,6 +1219,9 @@ const view = (function reportView() {
     return `<div class="report">
       ${report.demo ? '<p class="notice"><b>Illustrative example.</b> Usage and prices are fictional.</p>' : ''}
       ${controls}${warnings}
+      ${report.benchmark?.model && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(report.benchmark.model) ?
+        `<section class="hide-print"><a href="https://www.cheaperinference.com/agent/benchmark?model=${encodeURIComponent(report.benchmark.model)}" rel="noreferrer noopener" target="_blank">Check trial availability for ${escape(report.benchmark.model)} ↗</a>
+        <p>Test chat, streaming and tool calls with sample prompts after browser approval.</p></section>` : ''}
       ${excluded.length ? `<section><h2>${rows.length ? 'Outside the estimate' : 'Models to review'} <small>${excluded.length}</small></h2>${excluded.map(skipped).join('')}</section>` : ''}
       ${report.calls?.length ? `<section><h2>Detected calls</h2>${report.calls.map(c => '<article><b>' + model(c) + '</b>' + locations([c]) + '</article>').join('')}</section>` : ''}
       ${insights.length ? `<section><h2>${findingsTitle} <small>${insights.length}</small></h2>${insights.map(item =>
@@ -1241,7 +1280,7 @@ const view = (function reportView() {
   }
   return { markup, activate, scenario };
 })();
-(function startCalculator({ normalizeUsage, validateUsage, compare, insights, view, demo }) {
+(function startCalculator({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, view, demo }) {
   const get = id => document.getElementById(id);
   const form = get('calculator');
   const nav = document.querySelector('nav');
@@ -1310,7 +1349,7 @@ const view = (function reportView() {
         cache: 'no-store', headers: { accept: 'application/json' },
       });
       if (!response.ok) throw new Error('Unable to retrieve prices.');
-      return { catalog: await response.json(), source: catalogURL + ' at ' + new Date().toISOString() };
+      return { catalog: await response.json(), headers: response.headers, source: catalogURL + ' at ' + new Date().toISOString() };
     } catch {
       throw new Error('Could not load live prices. Retry or choose Local catalog JSON and open a saved copy of ' + catalogURL + '.');
     } finally {
@@ -1318,7 +1357,7 @@ const view = (function reportView() {
     }
   }
 
-  function showReport(usage, { catalog, source }, illustrative = false) {
+  function showReport(usage, { catalog, headers, source }, illustrative = false) {
     const inventory = { calls: [], sdks: [], files: 0, warnings: [] };
     const report = compare(inventory, catalog, usage);
     report.insights = insights(inventory, usage);
@@ -1326,7 +1365,17 @@ const view = (function reportView() {
     root.innerHTML = view.markup({ ...report, source, demo: illustrative });
     view.activate(root);
     nav.hidden = root.hidden = get('follow-up').hidden = false;
-    get('credit').hidden = get('test-guide').hidden = !report.rows.some(r => r.savings > 0);
+    get('test-guide').hidden = !report.rows.some(r => r.savings > 0);
+    const trial = benchmarkOffer(headers, catalog, report.rows);
+    const credit = get('credit');
+    credit.hidden = !trial;
+    if (trial) {
+      credit.href = trial.browser_url;
+      credit.textContent = 'Test ' + trial.model + ' with $1 in free credit if eligible ↗';
+    } else {
+      credit.removeAttribute('href');
+      credit.textContent = '';
+    }
     get('editor').hidden = true;
     root.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -1373,5 +1422,5 @@ const view = (function reportView() {
       get('demo').disabled = button.disabled = false;
     }
   };
-})({ normalizeUsage, validateUsage, compare, insights, view, demo: {"usage":{"models":[{"model":"gpt-5.4-mini","input":4800000000,"output":1600000000,"current_usd":10800}]},"catalog":{"models":[{"id":"gpt-5.4-mini","provider_name":"OpenAI","model_type":"text","supported_endpoints":["/v1/chat/completions"],"supports_streaming":true,"features":["tool-use"],"input_per_million":"0.525","output_per_million":"3.15","reference_input_per_million":"0.75","reference_output_per_million":"4.50"}]}} });</script>
+})({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, view, demo: {"usage":{"models":[{"model":"gpt-5.4-mini","input":4800000000,"output":1600000000,"current_usd":10800}]},"catalog":{"models":[{"id":"gpt-5.4-mini","provider_name":"OpenAI","model_type":"text","supported_endpoints":["/v1/chat/completions"],"supports_streaming":true,"features":["tool-use"],"input_per_million":"0.525","output_per_million":"3.15","reference_input_per_million":"0.75","reference_output_per_million":"4.50"}]}} });</script>
 </body></html>

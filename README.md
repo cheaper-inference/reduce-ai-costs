@@ -88,6 +88,12 @@ reduce-ai-costs save --usage ai-usage.jsonl
 
 A partial log gives sample costs. If the file contains **exactly seven complete days**, add `--days 7` to project the sample to 30 days. This option scales the entire file. It does not filter dates. Check coverage against provider totals before relying on a projection.
 
+## Test a model before funding an account
+
+If the live catalog flags a trial for a model that could save you money, the audit includes a browser link. Eligible users can approve $1 in benchmark credit for one hour. Three fixed prompts test chat, streaming and tool calls. You see the measured cost and latency without a deposit, card or API key to copy. Ongoing spending requires a separate approval and monthly budget.
+
+The audit never starts inference. The hosted MCP tool `start_free_benchmark` returns a browser approval link when available. Ask your agent to [check availability](https://api.cheaperinference.com/public/agent-benchmark) and [run the trial after approval](skills/reduce-ai-costs/references/next-steps.md#try-the-model-with-benchmark-credits). The local token replay works even when the live trial is unavailable.
+
 ## Preview and apply a switch
 
 `save` ranks eligible files by estimated savings and shows the proposed diff. It skips unmatched, ambiguous, unsupported and more expensive routes. It makes no live calls and changes nothing by default.
