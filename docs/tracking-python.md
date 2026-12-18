@@ -1,9 +1,9 @@
 # Measure a Python app without a billing export
 
-Install the package in your application's virtual environment. The recorder uses only the Python standard library. The audit command also needs Node.js on PATH.
+Install [Reduce AI Costs from PyPI](https://pypi.org/project/reduce-ai-costs/) in your application's Python 3.9+ virtual environment. The recorder uses only the Python standard library. The audit command also needs Node.js 18.3+ on PATH.
 
 ```sh
-python -m pip install https://github.com/cheaper-inference/reduce-ai-costs/archive/refs/tags/v1.3.0.tar.gz
+python -m pip install reduce-ai-costs
 ```
 
 Add `ai-usage.jsonl` to your application's `.gitignore`. Keep the log in a private, writable directory. Add the import and call below to an existing client before you make requests.

@@ -81,10 +81,10 @@ Keep your existing client if you already have one. The same line works with a di
 
 ### Python
 
-Install in your virtual environment with Python 3.9+. The audit command also requires Node.js.
+Install [Reduce AI Costs from PyPI](https://pypi.org/project/reduce-ai-costs/) in a Python 3.9+ virtual environment. The audit command also requires Node.js 18.3+.
 
 ```sh
-python -m pip install https://github.com/cheaper-inference/reduce-ai-costs/archive/refs/tags/v1.3.0.tar.gz
+python -m pip install reduce-ai-costs
 ```
 
 ```python

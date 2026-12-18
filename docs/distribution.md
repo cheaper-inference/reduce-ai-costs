@@ -74,21 +74,21 @@ Download the `.vsix` from the [release](https://github.com/cheaper-inference/red
 
 ## Python and uvx
 
-Use Python 3.9+, Git and [uv](https://docs.astral.sh/uv/guides/tools/). The Python wrapper forwards arguments to the bundled Node CLI. Put `node` on PATH first.
+Install [Reduce AI Costs from PyPI](https://pypi.org/project/reduce-ai-costs/) in a Python 3.9+ virtual environment. The audit command uses the bundled scanner and requires Node.js 18.3+ on PATH. Try the offline demo first.
 
 ```sh
-uvx --from git+https://github.com/cheaper-inference/reduce-ai-costs.git@v1.3.0 reduce-ai-costs --demo
-uvx --from git+https://github.com/cheaper-inference/reduce-ai-costs.git@v1.3.0 reduce-ai-costs --root . --scan-only
+python -m pip install reduce-ai-costs
+reduce-ai-costs --demo
 ```
 
-Alternatively, install from GitHub in an active Python virtual environment.
+To run a scan or analyze a usage export with [uv](https://docs.astral.sh/uv/guides/tools/), run either command in your project.
 
 ```sh
-python -m pip install git+https://github.com/cheaper-inference/reduce-ai-costs.git@v1.3.0
-reduce-ai-costs --usage ./ai-usage.json
+uvx reduce-ai-costs --root . --scan-only
+uvx reduce-ai-costs --usage ./ai-usage.json
 ```
 
-For a fixed commit, replace `v1.3.0` with its commit SHA. To build a wheel and source archive from a checkout, run `python -m build` with the Python `build` package installed. GitHub installation works independently of a PyPI release.
+To pin this release, use `python -m pip install reduce-ai-costs==1.3.0`. To build a wheel and source archive from a checkout, run `python -m build` with the Python `build` package installed.
 
 ## Find a trial after an audit
 
