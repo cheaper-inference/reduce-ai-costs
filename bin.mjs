@@ -3,7 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 try {
-  if (args[0] === 'migrate') {
+  if (args.length === 1 && ['--version', '-v'].includes(args[0])) {
+    const { readFile } = await import('node:fs/promises');
+    console.log(JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version);
+  } else if (args[0] === 'install') {
+    const { installAgent } = await import('./install.mjs');
+    await installAgent(args.slice(1));
+  } else if (args[0] === 'migrate') {
     const { runMigration } = await import('./skills/reduce-ai-costs/scripts/migrate.mjs');
     await runMigration(args.slice(1));
   } else if (args[0] === 'benchmark') {
@@ -13,6 +19,11 @@ try {
     const { monitor } = await import('./skills/reduce-ai-costs/scripts/monitor.mjs');
     await monitor(args.slice(1));
   } else {
+    if (args[0] === 'audit') {
+      process.argv.splice(2, 1);
+      args.shift();
+      if (args[0] && !args[0].startsWith('-')) throw new Error('Use audit with flags only.');
+    }
     if (args.includes('--demo')) {
       if (args.filter(arg => arg === '--demo').length > 1) throw new Error('Specify --demo once.');
       const demo = path => fileURLToPath(new URL('./examples/shop/' + path, import.meta.url));

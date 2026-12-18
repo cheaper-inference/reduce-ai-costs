@@ -10,7 +10,7 @@ const execute = promisify(execFile);
 const entry = fileURLToPath(new URL('./bin.mjs', import.meta.url));
 const modern = '2026-07-28';
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const serverInfo = { name: 'reduce-ai-costs', version: '1.1.0' };
+const serverInfo = { name: 'reduce-ai-costs', version: '1.2.0' };
 const capabilities = { tools: {} };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 

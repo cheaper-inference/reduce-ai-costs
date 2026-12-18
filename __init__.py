@@ -1,9 +1,13 @@
-"""Expose the Node.js audit through the Python package's console script."""
+"""Record local Python SDK usage and run the shared cost audit."""
 
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from .tracking import track_usage
+
+__all__ = ["main", "track_usage"]
 
 
 def main():

@@ -11,3 +11,4 @@ build/
 dist/
 *.whl
 ai-costs*.html
+ai-usage.jsonl

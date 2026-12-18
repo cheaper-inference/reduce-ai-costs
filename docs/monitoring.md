@@ -56,7 +56,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           path: head
           persist-credentials: false
-      - uses: cheaper-inference/reduce-ai-costs@main
+      - uses: cheaper-inference/reduce-ai-costs@v1.2.0
         with:
           base: base
           root: head
@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: cheaper-inference/reduce-ai-costs@main
+      - uses: cheaper-inference/reduce-ai-costs@v1.2.0
         with:
           root: .
           usage: ai-usage.json

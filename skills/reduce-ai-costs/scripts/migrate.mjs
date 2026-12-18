@@ -32,7 +32,7 @@ async function prices(file) {
   return response.json();
 }
 
-function replacement(python, name, sdk, before) {
+function replacement(python, name, sdk, before, options) {
   const anthropic = sdk.endsWith('Anthropic');
   const url = host + (anthropic ? '' : '/v1');
   const original = anthropic ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY';
@@ -52,7 +52,7 @@ function replacement(python, name, sdk, before) {
   ];
   return [
     'const ' + name + ' = (() => {',
-    '  if (process.env.CHEAPER_INFERENCE_ENABLED !== "1") return new ' + sdk + '();',
+    '  if (process.env.CHEAPER_INFERENCE_ENABLED !== "1") return new ' + sdk + '(' + options + ');',
     '  const key = process.env.CHEAPER_INFERENCE_API_KEY;',
     '  if (!key?.trim() || key === process.env.' + original + ') {',
     '    throw new Error("Set a dedicated CHEAPER_INFERENCE_API_KEY");',
@@ -64,6 +64,74 @@ function replacement(python, name, sdk, before) {
   ];
 }
 
+// Recognize only the native SDK's own environment variable. Never copy an
+// arbitrary constructor argument (which could be a literal key) into a diff.
+function nativeOptions(python, provider, options, imports) {
+  if (!options.trim()) return true;
+  const key = provider.toUpperCase() + '_API_KEY';
+  if (python) {
+    if (!imports.some(line => /^import os\s*$/.test(line))) return false;
+    const env = /^\s*api_key\s*=\s*os\.environ\[\s*(["'])([A-Z_]+)\1\s*\]\s*,?\s*$/.exec(options)
+      ?? /^\s*api_key\s*=\s*os\.(?:getenv|environ\.get)\(\s*(["'])([A-Z_]+)\1\s*\)\s*,?\s*$/.exec(options);
+    return env?.[2] === key;
+  }
+  const env = /^\s*\{\s*apiKey\s*:\s*process\.env\.([A-Z_]+)\s*,?\s*\}\s*,?\s*$/.exec(options);
+  return env?.[1] === key;
+}
+
+// Permit a single direct recorder call immediately after client creation. A
+// callback with a similar name must not qualify as a verified SDK reference.
+function directRecorder(python, imports, instructions, name, source) {
+  const identifier = python ? 'track_usage' : 'trackUsage';
+  const binding = python ? /^from reduce_ai_costs import track_usage\s*$/
+    : /^import \{\s*trackUsage\s*\} from (["'])reduce-ai-costs\1;?\s*$/;
+  if (!imports.some(line => binding.test(line)) ||
+      (source.match(new RegExp('\\b' + identifier + '\\b', 'g')) ?? []).length !== 2) return false;
+  const statement = instructions.find(line => line.trim() && !(python ? /^#/ : /^\/\//).test(line));
+  const call = new RegExp('^' + identifier + '\\(\\s*' + name + '\\s*\\);?\\s*$');
+  return call.test(statement);
+}
+
+// Distinguish nested message arrays from a second SDK options argument.
+// Refuse comments, regular expressions and templates with interpolation in
+// this small grammar rather than guessing where the first argument ends.
+function singleRequest(lines, at, ref) {
+  const line = lines[at], match = ref.exec(line);
+  if (!match) return false;
+  const closers = [];
+  let key = true, quote = '', complete = false, comma = false;
+  for (let i = at; i < lines.length; i++) {
+    const text = lines[i];
+    for (let j = i === at ? match.index + match[0].length : 0; j < text.length; j++) {
+      const c = text[j];
+      // Accessors and computed or escaped keys can silently override the model
+      // or pricing tier. Arrays and indexing in property values are fine.
+      if (closers.length === 1 && key && (c === '\\' || (!quote && (c === '[' || c === '(')))) return false;
+      if (quote) {
+        if (c === '\\') j++;
+        else if (c === quote) quote = '';
+        else if (quote === '`' && c === '$' && text[j + 1] === '{') return false;
+        continue;
+      }
+      if (/\s/.test(c)) continue;
+      if (complete) {
+        if (c === ',' && !comma) { comma = true; continue; }
+        return c === ')';
+      }
+      if (!closers.length && c !== '{') return false;
+      if (c === '/') return false;
+      if (closers.length === 1 && (c === ':' || c === ',')) key = c === ',';
+      if (c === '"' || c === "'" || c === '`') quote = c;
+      else if (c === '{' || c === '[' || c === '(') closers.push(c === '{' ? '}' : c === '[' ? ']' : ')');
+      else if (c === '}' || c === ']' || c === ')') {
+        if (closers.pop() !== c) return false;
+        complete = !closers.length;
+      }
+    }
+  }
+  return false;
+}
+
 // The scanner establishes pricing and capability checks. Independently prove the
 // constructor and every local reference fit a much smaller patchable grammar.
 function plan(source, path, entries) {
@@ -72,41 +140,54 @@ function plan(source, path, entries) {
     e.call.provider !== call.provider || e.call.sdk !== call.sdk)) return 'mixed routes';
   if (row.issues.length || !call.keepSdk || call.customBase || !row.model) return 'unverified or custom route';
   if (['input', 'output'].some(k => !Number.isFinite(row.quote?.[k]))) return 'missing token rates';
-  if (sensitive.test(source) || unsafe.test(source)) return 'sensitive or custom configuration';
   const python = path.endsWith('.py');
   if (!python && !/\.(?:m?js|ts)$/.test(path)) return 'unsupported language';
   if (/\r(?!\n)/.test(source) || (source.includes('\r\n') && /(?<!\r)\n/.test(source))) return 'mixed line endings';
   const lines = source.split(/\r?\n/);
   const ctor = python
-    ? /^([a-zA-Z_]\w*)\s*=\s*((?:Async)?(?:OpenAI|Anthropic))\(\s*\)\s*$/
-    : /^const\s+([a-zA-Z_]\w*)\s*=\s*new\s+(OpenAI|Anthropic)\(\s*\);?\s*$/;
+    ? /^([a-zA-Z_]\w*)\s*=\s*((?:Async)?(?:OpenAI|Anthropic))\((.*)\)\s*$/
+    : /^const\s+([a-zA-Z_]\w*)\s*=\s*new\s+(OpenAI|Anthropic)\((.*)\);?\s*$/;
   const at = lines.findIndex(line => ctor.test(line));
   if (at < 0) return 'requires a standalone default client';
-  const [, name, sdk] = ctor.exec(lines[at]);
+  const [, name, sdk, options] = ctor.exec(lines[at]);
   const provider = sdk.endsWith('Anthropic') ? 'anthropic' : 'openai';
   const library = !python && provider === 'anthropic' ? '@anthropic-ai/sdk' : provider;
   const prefix = lines.slice(0, at).filter(line => line.trim() && !(python ? /^#/ : /^\/\//).test(line));
+  if (!nativeOptions(python, provider, options, prefix)) return 'requires default credentials or a native environment key';
+  // Skip only the verified environment expression when checking for secrets
+  // and custom routes. Names, imports, comments and every other line count.
+  const remainder = [...lines.slice(0, at), name, ...lines.slice(at + 1)].join('\n');
+  if (sensitive.test(remainder) || unsafe.test(remainder)) return 'sensitive or custom configuration';
   const imported = python ? new RegExp('^from ' + library + ' import ' + sdk + '\\s*$')
     : new RegExp('^import (?:' + sdk + '|\\{\\s*' + sdk + '\\s*\\}) from ["\']' + library + '["\'];?\\s*$');
   if (provider !== call.provider || library !== call.sdk || !prefix.some(line => imported.test(line)) ||
       !prefix.every(line => python ? /^(?:from [\w.]+ )?import [\w., ]+$/.test(line)
         : /^import [\w{}, ]+ from ["'][\w@./-]+["'];?\s*$/.test(line))) return 'ambiguous SDK binding';
   const method = { chat: 'chat.completions', messages: 'messages', responses: 'responses' }[call.endpoint];
+  const recorded = directRecorder(python, prefix, lines.slice(at + 1), name, source);
+  const references = lines.slice(at).join('\n').match(new RegExp('\\b' + name + '\\b', 'g')) ?? [];
+  const binding = new RegExp('\\b' + name + '\\b');
   if (!method || (source.match(/\b(?:Async)?(?:Anthropic|OpenAI)\b/g) ?? []).length !== 2 ||
-      (source.match(new RegExp('\\b' + name + '\\b', 'g')) ?? []).length !== entries.length + 1 ||
+      prefix.some(line => binding.test(python ? line.replace(/^from [\w.]+ import /, '') : line.split(' from ')[0])) ||
+      references.length !== entries.length + 1 + Number(recorded) ||
       new Set(entries.map(e => e.call.line)).size !== entries.length) return 'shared or indirect client';
   const ref = new RegExp('(?:^|[\\s=(])' + name + '\\.' + method.replace('.', '\\.') + '\\.create\\s*\\(');
   if (entries.some(e => e.call.line <= at + 1 || !ref.test(lines[e.call.line - 1]))) return 'indirect call';
+  if (!python && entries.some(e => !singleRequest(lines, e.call.line - 1, ref))) return 'dynamic model or request options';
   const literals = [...source.matchAll(/\bmodel["']?\s*[:=]\s*["']([\w./:-]+)["']\s*(?=[,})])/g)];
   if (literals.length !== entries.length || literals.some(m => m[1] !== row.model) ||
-      (source.match(/\bmodel["']?\s*[:=]/g) ?? []).length !== entries.length ||
-      (!python && /}\s*,\s*[\w{]/.test(source))) return 'dynamic model or request options';
+      (source.match(/\bmodel["']?\s*[:=]/g) ?? []).length !== entries.length) return 'dynamic model or request options';
   const before = lines[at];
-  const add = replacement(python, name, sdk, before);
+  const add = replacement(python, name, sdk, before, options);
   lines.splice(at, 1, ...add);
-  return { path, model: row.model, source, after: lines.join(source.includes('\r\n') ? '\r\n' : '\n'),
+  const edit = { path, model: row.model, provider, endpoint: call.endpoint,
     diff: ['--- a/' + path, '+++ b/' + path, '@@ -' + (at + 1) + ',1 +' + (at + 1) + ',' + add.length + ' @@',
       '-' + before, ...add.map(line => '+' + line)].join('\n') };
+  // Raw file contents stay local and are omitted by JSON.stringify.
+  return Object.defineProperties(edit, {
+    source: { value: source },
+    after: { value: lines.join(source.includes('\r\n') ? '\r\n' : '\n') },
+  });
 }
 
 async function readSource(file) {
@@ -115,16 +196,23 @@ async function readSource(file) {
   return { source: await readFile(file, 'utf8'), mode: stat.mode & 0o777 };
 }
 
-async function apply(root, edit) {
-  const file = join(root, edit.path);
+function safePath(path) {
+  return typeof path === 'string' && /^[\w][\w. /-]*$/.test(path) &&
+    !path.split('/').some(part => !part || part === '..' || part === '.') && !sensitive.test(path);
+}
+
+export async function applyEdit(root, edit) {
+  if (!safePath(edit?.path) || typeof edit.source !== 'string' || typeof edit.after !== 'string' ||
+      !(await lstat(root)).isDirectory()) throw new Error('Unsafe migration target.');
+  const file = join(await realpath(root), edit.path);
   const { source, mode } = await readSource(file);
-  if (source !== edit.source) throw new Error();
+  if (source !== edit.source) throw new Error('Source changed. Preview again before applying.');
   const temp = file + '.' + randomUUID();
   const handle = await open(temp, 'wx', 0o600);
   try {
     try { await handle.writeFile(edit.after); await handle.chmod(mode); }
     finally { await handle.close(); }
-    if ((await readSource(file)).source !== source) throw new Error();
+    if ((await readSource(file)).source !== source) throw new Error('Source changed while applying.');
     await rename(temp, file);
   } finally { await rm(temp, { force: true }); }
 }
@@ -172,16 +260,8 @@ async function preparePR(root, edits) {
   };
 }
 
-export async function runMigration(argv) {
-  let args;
-  try {
-    args = parseArgs({ args: argv, options: {
-      root: { type: 'string', default: '.' }, catalog: { type: 'string' }, model: { type: 'string' },
-      apply: { type: 'boolean' }, pr: { type: 'boolean' }, help: { type: 'boolean' },
-    } }).values;
-  } catch { throw new Error('Invalid migration options. See migrate --help.'); }
-  if (args.help) return console.log(help);
-  if (args.pr && !args.apply) throw new Error('--pr requires --apply and permission to publish a branch.');
+export async function planMigration(root, catalog, model, auditedCalls) {
+  const { isDeepStrictEqual } = await import('node:util');
   const sources = new Map(), imported = new Set(['__init__']);
   function onSource(source, path) {
     sources.set(path, source);
@@ -191,23 +271,25 @@ export async function runMigration(argv) {
       for (const word of line[0].match(/\w+/g)) imported.add(word);
     }
   }
-  let root, result;
+  let result, inventory;
   try {
-    const inventory = await scan(args.root, {}, { onSource });
-    root = await realpath(args.root);
-    result = compare(inventory, await prices(args.catalog));
-  } catch { throw new Error('Cannot scan the application or load the catalog. Check --root and --catalog.'); }
+    inventory = await scan(root, {}, { onSource });
+    root = await realpath(root);
+    result = compare(inventory, catalog);
+  } catch { throw new Error('Cannot scan the application or read the catalog. Check --root and --catalog.'); }
+  if (auditedCalls && !isDeepStrictEqual(auditedCalls, inventory.calls))
+    throw new Error('Source calls changed during the audit. Review the files and repeat the preview.');
   if (result.warnings.length) throw new Error('Incomplete scan. Resolve skipped files before automatic migration.');
   const files = new Map();
   for (const row of result.rows) for (const call of row.calls) {
     if (!files.has(call.path)) files.set(call.path, []);
     files.get(call.path).push({ row, call });
   }
-  const edits = [];
+  const edits = [], skipped = [];
   for (const [path, entries] of files) {
-    if (args.model !== undefined && !entries.some(e => e.row.model === args.model)) continue;
-    if (!/^[\w][\w. /-]*$/.test(path) || sensitive.test(path)) {
-      console.log('Skipped an unsafe path.');
+    if (model !== undefined && !entries.some(e => e.row.model === model)) continue;
+    if (!safePath(path)) {
+      skipped.push({ path: null, reason: 'unsafe path' });
       continue;
     }
     let edit;
@@ -219,9 +301,30 @@ export async function runMigration(argv) {
         edit = plan(source, path, entries);
       }
     } catch { edit = 'unreadable, changed or unsafe file'; }
-    if (typeof edit === 'string') console.log('Skipped ' + path + ' (' + edit + ').');
+    if (typeof edit === 'string') skipped.push({ path, reason: edit });
     else edits.push(edit);
   }
+  return { edits, skipped };
+}
+
+export async function runMigration(argv) {
+  let args;
+  try {
+    args = parseArgs({ args: argv, options: {
+      root: { type: 'string', default: '.' }, catalog: { type: 'string' }, model: { type: 'string' },
+      apply: { type: 'boolean' }, pr: { type: 'boolean' }, help: { type: 'boolean' },
+    } }).values;
+  } catch { throw new Error('Invalid migration options. See migrate --help.'); }
+  if (args.help) return console.log(help);
+  if (args.pr && !args.apply) throw new Error('--pr requires --apply and permission to publish a branch.');
+  let catalog, root;
+  try {
+    catalog = await prices(args.catalog);
+    root = await realpath(args.root);
+  } catch { throw new Error('Cannot load the application or catalog. Check --root and --catalog.'); }
+  const { edits, skipped } = await planMigration(args.root, catalog, args.model);
+  for (const { path, reason } of skipped)
+    console.log(path ? 'Skipped ' + path + ' (' + reason + ').' : 'Skipped an unsafe path.');
   if (!edits.length) return console.log('No eligible clients. Review the audit and isolate a supported client manually.');
   for (const edit of edits) console.log(edit.diff);
   if (!args.apply) return console.log('Preview only. Review prices and client scope, then use --apply to write locally.');
@@ -234,7 +337,7 @@ export async function runMigration(argv) {
     catch { throw new Error('PR preflight failed. Use a clean, up-to-date GitHub default branch, tracked files and authenticated gh.'); }
   }
   for (const edit of edits) {
-    try { await apply(root, edit); }
+    try { await applyEdit(root, edit); }
     catch { throw new Error('Write stopped. Check permissions and review any changes already applied.'); }
     console.log('Updated ' + edit.path);
   }

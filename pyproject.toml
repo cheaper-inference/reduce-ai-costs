@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reduce-ai-costs"
-version = "1.1.0"
+version = "1.2.0"
 description = "Compare application token costs with Cheaper Inference. Requires Node.js 18.3+."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -27,6 +27,11 @@ include-package-data = false
 [tool.setuptools.package-data]
 reduce_ai_costs = [
     "bin.mjs",
+    "install.mjs",
+    "package.json",
+    "skills/reduce-ai-costs/SKILL.md",
+    "skills/reduce-ai-costs/agents/*.yaml",
+    "skills/reduce-ai-costs/references/*.md",
     "skills/reduce-ai-costs/scripts/*.mjs",
     "examples/shop/checkout.py",
     "examples/shop/catalog.json",

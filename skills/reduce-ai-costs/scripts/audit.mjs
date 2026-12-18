@@ -9,6 +9,10 @@ import { render } from './report.mjs';
 const source = 'https://api.cheaperinference.com/public/models';
 const help = `Reduce AI Costs   |   local audit, one anonymous catalog GET
   reduce-ai-costs [--root DIR] [--usage FILE|-] [--catalog FILE] [--json] [--html FILE]
+  install --agent NAME            Install the skill in a project or use --global
+  estimate --model ID --spend USD Estimate a range for one model at list prices
+  save [--usage FILE]             Preview only cost-reducing changes, use save --help
+  --version                       Print the installed CLI version
   --demo                          Offline sample with illustrative rates
   --scan-only                     No network or billing imports
   --no-discover                   Skip automatic export discovery
@@ -91,13 +95,34 @@ async function usageFor(args, warnings) {
   }
 }
 
+async function readCatalog(path) {
+  const catalog = path ? await load(path) : await live();
+  if (!Array.isArray(catalog?.models) || !catalog.models.length) throw new Error('Invalid catalog.');
+  return { catalog, source: path ? 'Local snapshot' : source + ' at ' + new Date().toISOString() };
+}
+
 async function main() {
+  const argv = process.argv.slice(2);
+  if (argv[0] === 'estimate') {
+    const { estimate } = await import('./estimate.mjs');
+    return estimate(argv.slice(1), readCatalog);
+  }
+  const saving = argv[0] === 'save';
+  if (saving) argv.shift();
   const options = { root: { type: 'string', default: '.' } };
   for (const k of ['usage','catalog','html','share-html','model-map','format','days','sqlite','table','connect','scope'])
     options[k] = { type: 'string' };
   for (const k of ['scan-only','usage-template','json','no-discover','help']) options[k] = { type: 'boolean' };
-  const { values: args } = parseArgs({ options });
-  if (args.help) return console.log(help);
+  if (saving) {
+    for (const key of ['scan-only', 'usage-template', 'html', 'share-html', 'model-map']) delete options[key];
+    options.model = { type: 'string' };
+    options.file = { type: 'string' };
+    options.apply = { type: 'boolean' };
+  }
+  const { values: args } = parseArgs(saving ? { options, args: argv } : { options });
+  const save = saving ? await import('./save.mjs') : null;
+  if (args.help) return console.log(save ? save.saveHelp : help);
+  if (save) save.validateSave(args);
   const explicit = [args.usage, args.sqlite, args.connect].filter(Boolean).length;
   if (explicit > 1 || Boolean(args.table) !== Boolean(args.sqlite) || Boolean(args.scope) !== Boolean(args.connect))
     throw new Error('Select one source with --usage, --sqlite and --table, or --connect and --scope.');
@@ -116,17 +141,16 @@ async function main() {
   const suggestions = insights(inventory, usage);
   let result = { ...inventory, insights: suggestions, source: null };
   if (!args['scan-only']) {
-    let catalog;
+    let prices;
     try {
-      catalog = args.catalog ? await load(args.catalog) : await live();
-      if (!Array.isArray(catalog?.models) || !catalog.models.length) throw new Error('Invalid catalog.');
+      prices = await readCatalog(args.catalog);
     } catch (err) {
       result.warnings.push('Pricing unavailable. ' + err.message + ' No savings calculated.');
       process.exitCode = 2;
     }
     if (!process.exitCode) {
-      result = { ...compare(inventory, catalog, usage), insights: suggestions,
-        source: args.catalog ? 'Local snapshot' : source + ' at ' + new Date().toISOString() };
+      result = { ...compare(inventory, prices.catalog, usage), insights: suggestions, source: prices.source };
+      if (save) return save.runSave(args, result, prices.catalog, usage, inventory.calls);
       if (process.env.REDUCE_AI_COSTS_DEMO === '1') {
         result.source += ' (illustrative demo only)';
         result.warnings.push('Illustrative rates and usage only.');

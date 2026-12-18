@@ -2,7 +2,23 @@
 
 Audit first. Choose a model with verified savings for its actual token mix and account terms. Ask for permission before editing files. Publishing a PR, testing with live data and activating a route each require separate permission.
 
-## Preview and apply
+## Start with a cost check
+
+If you have a usage export or a recorded sample, start with the savings check. Run it from the application root.
+
+```sh
+reduce-ai-costs save --usage ai-usage.jsonl
+```
+
+Review the covered calls, pricing basis, exclusions and proposed diff. Without a reporting period these records describe a sample only. If the comparison shows a saving and you approve the change, select the exact model and one eligible file.
+
+```sh
+reduce-ai-costs save --usage ai-usage.jsonl --model gpt-5.4-mini --file src/chat.ts --apply
+```
+
+Replace the model and path with those in your preview. The command rechecks eligibility before writing. A list-price saving may disappear when you apply your negotiated rates. Verify billing before switching traffic.
+
+## Preview and apply without a usage file
 
 Run in the application root, or pass `--root DIR`. Confirm the patch covers only the approved files and client. Use the same `--catalog FILE` snapshot on both runs for offline pricing. Without it each run fetches the full public catalog in one anonymous request.
 
@@ -17,7 +33,28 @@ The model filter matches the ID in the application. It selects every eligible fi
 
 ## Eligible clients
 
-The automatic patch covers direct server-side Python and Node.js SDK calls with literal models and unambiguous imports. Examples include `client = OpenAI()`, `client = AsyncAnthropic()` and `const client = new Anthropic();` after imports. Each file must have one default client, one model and one supported call pattern. The tool preserves the call arguments, including tools, token limits and streaming.
+The automatic patch covers direct server-side Python and Node.js SDK calls with literal models and unambiguous imports. Examples include `client = OpenAI()`, `client = AsyncAnthropic()` and `const client = new Anthropic();` after imports. Each file must have one client, one model and one supported call pattern. The tool preserves the call arguments, including tools, token limits and streaming.
+
+The constructor may also explicitly use the provider's own environment key as its sole option on one line. The following examples use the optional usage recorder. The patch keeps that call in place and restores the original constructor when the switch is off.
+
+```js
+import OpenAI from "openai";
+import { trackUsage } from "reduce-ai-costs";
+
+const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+trackUsage(client);
+```
+
+```python
+import os
+from anthropic import Anthropic
+from reduce_ai_costs import track_usage
+
+client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+track_usage(client)
+```
+
+Use the direct call shown above immediately after creating the client. Custom wrappers or recorder options require manual review. The recorder skips custom hosts, including Cheaper Inference. Compare costs on a switched worker using provider billing or separate telemetry.
 
 It skips files with suspicious credential patterns, custom routes, shared clients, unclear bindings, unsupported endpoints or features and missing token prices. Static analysis can miss runtime overrides, imports outside the scan and dynamically accessed clients. Check the installed SDK version, deployment environment, regional and retention requirements, and every place the client is used. Keep secrets on the server.
 

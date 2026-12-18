@@ -1,5 +1,5 @@
 import { readdir, lstat, readFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 const ignored = /^(?:node_modules|vendor|dist|build|coverage|out|target|venv|env|__pycache__|__tests__|tests?|specs?|docs?|examples?|fixtures?|samples?|mocks?|generated|site-packages)$/i;
 const sources = /\.(?:[mc]?[jt]sx?|py)$/i;
@@ -408,9 +408,10 @@ export async function scan(root, modelMap = {}, { onSource } = {}) {
         }
       } else {
         files++;
-        onSource?.(source, relative(root, file));
+        const localPath = relative(root, file).split(sep).join('/');
+        onSource?.(source, localPath);
         if (/ai|anthropic|claude|generat|stream|completions|responses|messages|embeddings|fetch|post/i.test(source)) {
-          inspect(source, relative(root, file), sdks, calls, bindings);
+          inspect(source, localPath, sdks, calls, bindings);
         }
       }
     }

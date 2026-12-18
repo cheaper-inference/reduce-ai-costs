@@ -1,7 +1,7 @@
 {
   "name": "reduce-ai-costs",
-  "version": "1.1.0",
-  "description": "Audit AI usage locally, compare Cheaper Inference prices and preview a reversible switch.",
+  "version": "1.2.0",
+  "description": "Measure real OpenAI and Anthropic usage locally and preview lower-cost routing for the same models.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -11,7 +11,10 @@
     "bin.mjs",
     "mcp.mjs",
     "skills",
-    "examples/shop"
+    "examples/shop",
+    "install.mjs",
+    "track.mjs",
+    "track.d.mts"
   ],
   "engines": {
     "node": ">=18.3.0"
@@ -34,5 +37,10 @@
     "inference",
     "cost-optimization",
     "agent-skills"
-  ]
+  ],
+  "types": "./track.d.mts",
+  "exports": {
+    ".": "./track.mjs",
+    "./package.json": "./package.json"
+  }
 }

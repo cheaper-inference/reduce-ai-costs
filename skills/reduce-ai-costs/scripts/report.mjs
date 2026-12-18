@@ -1,6 +1,8 @@
-const money = n => n == null ? 'unknown' : n.toLocaleString('en-US', {
+import { describeRange, estimateRange } from './estimate.mjs';
+
+export const money = n => n == null ? 'unknown' : n.toLocaleString('en-US', {
   style: 'currency', currency: 'USD', minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
-  maximumFractionDigits: Math.abs(n) < 0.01 ? 6 : 2,
+  maximumFractionDigits: Math.abs(n) < 1 ? 6 : 2,
 });
 const price = n => n == null ? '?' : '$' + Number(n.toPrecision(7));
 const labels = {
@@ -59,7 +61,14 @@ function experiments(report) {
 export function render(report) {
   const lines = [];
   if (report.totals) lines.push(...summary(report), '');
-  else if (report.rows) lines.push('**No ' + (report.sampleOnly ? 'sample' : 'monthly') + ' savings estimate yet**', '');
+  else if (report.rows) {
+    const scenarios = report.rows.filter(r => !r.hasUsage && estimateRange(r));
+    if (scenarios.length && !report.coverage?.totalRows) {
+      lines.push('**What would change for each $1,000 at list prices?**', '');
+      for (const row of scenarios) lines.push(route(row) + '   ' + describeRange(estimateRange(row)));
+      lines.push('Each example assumes uncached standard tokens. Add usage to calculate your own bill.', '');
+    } else lines.push('**No ' + (report.sampleOnly ? 'sample' : 'monthly') + ' savings estimate yet**', '');
+  }
   const c = report.coverage;
   if (c?.totalRows) {
     lines.push('Compared ' + money(c.comparedUsd) + ' of ' + money(c.knownUsd) + ' in known baseline costs.' +
@@ -100,12 +109,15 @@ export function render(report) {
   lines.push(...experiments(report), ...report.warnings);
   if (!report.rows.length) lines.push('No matched calls. Try a billing export with --usage FILE for a price-only estimate.');
   if (report.rows.some(r => !r.hasUsage && !r.issues.length))
-    lines.push('', 'Add a billing export with --usage FILE or create a fillable JSON file with --usage-template.');
+    lines.push('', 'Add a billing export with --usage FILE or create a fillable JSON file with --usage-template.',
+      'No export? Record token counts locally. See https://github.com/cheaper-inference/reduce-ai-costs#measure-your-own-traffic');
   if (report.rows.some(r => !r.model || r.issues.some(i => i.includes('unconfirmed_default'))))
     lines.push('Resolve runtime model IDs with --model-map FILE before relying on a quote.');
   if (report.rows.some(r => r.savings > 0)) lines.push('',
-    report.rows.some(r => r.priceOnly && r.savings > 0) ? '**Would you like to check compatibility with your code?**' :
-      '**Would you like a free local cost benchmark or a migration preview?**',
-    'A live performance test needs separate approval and may incur charges.');
+    report.rows.some(r => !r.priceOnly && r.savings > 0)
+      ? 'Preview eligible changes with reduce-ai-costs save and the same usage options. No files change during a preview.'
+      : 'Run this audit with --root DIR pointing to your app to check compatibility before switching.',
+    'Local cost replay is free. A live performance test needs separate approval and may incur charges.');
+  else if (report.totals) lines.push('', 'Keep the current provider at these rates. Review the experiments above if available.');
   return lines.join('\n');
 }
