@@ -10,9 +10,15 @@ const higher = { ...lower, endpoint: 'responses', current: 40, estimated: 55, sa
 const markup = report => renderHTML(report).split('<main>')[1].split('</main>')[0];
 
 function verifiedScript(html) {
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 1);
-  const script = scripts[0][1];
+  // The renderer emits one fixed inline script. Fail on additional script
+  // elements, attributes, or alternate casing before testing its CSP hash.
+  const markup = html.toLowerCase();
+  assert.equal(markup.split('<script').length, 2);
+  assert.equal(markup.split('</script').length, 2);
+  const start = html.indexOf('<script>');
+  const end = html.indexOf('</script>');
+  assert.ok(start >= 0 && end > start);
+  const script = html.slice(start + '<script>'.length, end);
   const hash = createHash('sha256').update(script).digest('base64');
   assert.ok(html.includes(`script-src 'sha256-${hash}'`));
   new Script(script);

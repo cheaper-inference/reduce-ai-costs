@@ -18,13 +18,14 @@ Preview a reversible patch. No source uploads or writes by default.
 Enable on a canary with CHEAPER_INFERENCE_ENABLED=1 and CHEAPER_INFERENCE_API_KEY.
 Unset the flag and restart to roll back.`;
 
-const host = 'https://api.cheaperinference.com';
+// Use the canonical HTTPS origin for both SDKs and resolve paths as URLs.
+const apiOrigin = new URL('https://api.cheaperinference.com').origin;
 const sensitive = /sk-[\w-]+|ci_(?:live|test)_|gh[pousr]_|AKIA[A-Z0-9]+|AIza\w+|-----BEGIN .*PRIVATE KEY|api[_-]?key|auth[_-]?token|bearer\s|authorization|password|secret|credential|access[_-]?token|token['"]?\s*[:=]\s*['"]/i;
 const unsafe = /CHEAPER_INFERENCE|cheaperinference\.com|_ci_os|\bprocess\b|base_?url|extra_(?:headers|query|body)|default_?headers|\bheaders\b|\bfetchOptions\b|\b(?:eval|exec|globals|getattr|locals)\s*\(|\uFFFD|\0/i;
 
 async function prices(file) {
   if (file !== undefined) return JSON.parse(await readFile(file, 'utf8'));
-  const response = await fetch(host + '/public/models', {
+  const response = await fetch(new URL('/public/models', apiOrigin).href, {
     redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(20000),
     headers: { accept: 'application/json' },
   });
@@ -34,7 +35,7 @@ async function prices(file) {
 
 function replacement(python, name, sdk, before, options) {
   const anthropic = sdk.endsWith('Anthropic');
-  const url = host + (anthropic ? '' : '/v1');
+  const url = anthropic ? apiOrigin : new URL('/v1', apiOrigin).href;
   const original = anthropic ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY';
   if (python) return [
     'import os as _ci_os',
