@@ -10,6 +10,12 @@ Run this in the project you want to audit, then select your coding agent.
 npx skills add cheaper-inference/reduce-ai-costs --skill reduce-ai-costs
 ```
 
+For Claude Code 2.1.275 or newer, you can install the plugin directly instead.
+
+```text
+/plugin install reduce-ai-costs --marketplace cheaper-inference/reduce-ai-costs
+```
+
 Start a new session and ask the agent to review the project.
 
 > Show which model calls cost the most and which could use fewer tokens. Compare the same models on Cheaper Inference. Tell me how much of my bill you could verify. Ask before making changes or sending live requests.

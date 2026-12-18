@@ -1,4 +1,4 @@
-const { cp, lstat, mkdir } = require('node:fs/promises');
+const { cp, lstat, mkdir, readdir } = require('node:fs/promises');
 const { join } = require('node:path');
 const { Worker } = require('node:worker_threads');
 
@@ -17,9 +17,12 @@ async function install(root) {
   // Reserve an empty destination exclusively. Never merge with a previous install.
   const target = join(directory, 'reduce-ai-costs');
   await mkdir(target);
-  await cp(join(__dirname, 'skills/reduce-ai-costs'), target, {
-    recursive: true, force: false, errorOnExist: true,
-  });
+  const source = join(__dirname, 'skills/reduce-ai-costs');
+  for (const file of await readdir(source)) {
+    await cp(join(source, file), join(target, file), {
+      recursive: true, force: false, errorOnExist: true,
+    });
+  }
 }
 
 async function audit(inputs, token) {
