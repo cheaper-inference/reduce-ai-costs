@@ -1,0 +1,10 @@
+{
+  "models": [
+    {
+      "model": "gpt-5.4-mini",
+      "input": 4800000000,
+      "output": 1600000000,
+      "current_usd": 10800
+    }
+  ]
+}

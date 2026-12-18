@@ -1,0 +1,20 @@
+{
+  "models": [
+    {
+      "id": "gpt-5.4-mini",
+      "provider_name": "OpenAI",
+      "model_type": "text",
+      "supported_endpoints": [
+        "/v1/chat/completions"
+      ],
+      "supports_streaming": true,
+      "features": [
+        "tool-use"
+      ],
+      "input_per_million": "0.525",
+      "output_per_million": "3.15",
+      "reference_input_per_million": "0.75",
+      "reference_output_per_million": "4.50"
+    }
+  ]
+}

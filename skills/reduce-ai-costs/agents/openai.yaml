@@ -1,0 +1,4 @@
+interface:
+  display_name: "Reduce AI Costs"
+  short_description: "Audit model usage and compare live inference costs"
+  default_prompt: "Use $reduce-ai-costs to audit this project, compare Cheaper Inference prices and check compatibility before suggesting a benchmark or migration."

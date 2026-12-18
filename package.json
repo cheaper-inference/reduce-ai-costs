@@ -1,0 +1,36 @@
+{
+  "name": "reduce-ai-costs",
+  "version": "1.0.0",
+  "description": "Compare your app's current AI costs with live Cheaper Inference prices for the same models.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "reduce-ai-costs": "bin.mjs"
+  },
+  "files": [
+    "bin.mjs",
+    "skills",
+    "examples/shop"
+  ],
+  "engines": {
+    "node": ">=18.3.0"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node bin.mjs --demo"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cheaper-inference/reduce-ai-costs.git"
+  },
+  "homepage": "https://github.com/cheaper-inference/reduce-ai-costs/tree/main",
+  "keywords": [
+    "llm",
+    "ai-costs",
+    "openai",
+    "anthropic",
+    "inference",
+    "cost-optimization",
+    "agent-skills"
+  ]
+}
