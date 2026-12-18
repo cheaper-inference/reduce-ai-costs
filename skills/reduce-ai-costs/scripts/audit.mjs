@@ -1,25 +1,46 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile, lstat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { scan } from './scan.mjs';
 import { compare, validateUsage } from './compare.mjs';
+import { insights } from './insights.mjs';
 import { render } from './report.mjs';
 
 const source = 'https://api.cheaperinference.com/public/models';
-const help = [
-  'node audit.mjs [--root DIR] [--usage FILE|-] [--catalog FILE | --scan-only] [--json]',
-  'Default: scan local source and GET the entire public catalog. No key or uploads.',
-  'Usage: {"models":[{"model":"gpt-5.4-mini","input":1000000,"output":100000}]}',
-  'For a free local cost benchmark, replace models with requests and give one row per request.',
-  'Optional: days at the top level, cache_read, cache_write and current_usd per row.',
-  'Use disjoint token counts. Omit days for monthly totals. See references/usage.md.',
-].join('\n');
+const help = `Reduce AI Costs   |   local audit, one anonymous catalog GET
+  reduce-ai-costs [--root DIR] [--usage FILE|-] [--catalog FILE] [--json] [--html FILE]
+  --demo                          Offline sample with illustrative rates
+  --scan-only                     No network or billing imports
+  --no-discover                   Skip automatic export discovery
+  --usage-template                Print detected models as a fillable JSON template
+  --share-html FILE               Save a report without code paths or model names
+  --model-map FILE                Resolve dynamic IDs using JSON {"ENV_NAME":"model-id"}
+  --format NAME                   auto, openai, anthropic, openrouter, langfuse or omniroute
+  --days N                        Extrapolate N complete days to 30 days
+  --sqlite FILE --table TABLE     Read token counts from a local table with Node 22.13+
+  --connect PROVIDER --scope ID   Read scoped usage with --days from OpenAI, Anthropic, OpenRouter or Langfuse
+  benchmark --help                Plan a capped live test (no inference until --live)
+  migrate --help                  Preview a reversible patch (no edits until --apply)
+  monitor --help                  Check for cost regressions
+Use disjoint token counts. See skills/reduce-ai-costs/references/usage.md.`;
+
+async function input(path) {
+  if (path !== '-') {
+    const stat = await lstat(path);
+    if (!stat.isFile() || stat.size > 64 * 1024 * 1024) throw new Error('Expected a regular file up to 64 MiB.');
+    return readFile(path, 'utf8');
+  }
+  let body = '';
+  for await (const chunk of process.stdin.setEncoding('utf8')) {
+    body += chunk;
+    if (body.length > 64 * 1024 * 1024) throw new Error('Input exceeds 64 MiB.');
+  }
+  return body;
+}
 
 async function load(path) {
-  let text = '';
-  if (path === '-') {
-    for await (const chunk of process.stdin.setEncoding('utf8')) text += chunk;
-  } else text = await readFile(path, 'utf8');
-  try { return JSON.parse(text); } catch { throw new Error('Invalid JSON input. See --help.'); }
+  const body = await input(path);
+  try { return JSON.parse(body); } catch { throw new Error('Invalid JSON input. See --help.'); }
 }
 
 async function live() {
@@ -31,25 +52,91 @@ async function live() {
   try { return await res.json(); } catch { throw new Error('Invalid public catalog response.'); }
 }
 
+async function usageFor(args, warnings) {
+  const days = args.days === undefined ? undefined : Number(args.days);
+  if (days !== undefined && (!Number.isSafeInteger(days) || days <= 0))
+    throw new Error('--days must be a positive whole number.');
+  if (args.sqlite) {
+    const { readSqlite } = await import('./sqlite.mjs');
+    return { ...await readSqlite(args.sqlite, args.table), days };
+  }
+  if (args.connect) {
+    if (!days) throw new Error('Supply --days when connecting a provider.');
+    const { connectUsage } = await import('./connect.mjs');
+    return connectUsage(args.connect, days, args.scope);
+  }
+  if (!args.usage && args['no-discover']) return;
+  const { normalizeUsage, discoverUsage } = await import('./imports.mjs');
+  let path = args.usage;
+  if (!path) {
+    const paths = await discoverUsage(args.root);
+    if (paths.length > 1) {
+      warnings.push('Multiple exports found. Choose one with --usage to avoid double counting. ' + JSON.stringify(paths));
+      return;
+    }
+    if (!paths.length) return;
+    path = join(args.root, paths[0]);
+    warnings.push('Discovered ' + JSON.stringify(paths[0]) + '. Confirm this export covers the intended app and period.');
+  }
+  try {
+    const data = normalizeUsage(await input(path), { format: args.format || 'auto', days });
+    if (days !== undefined) {
+      if (data.days !== undefined && days !== data.days) throw new Error('The requested period conflicts with the export.');
+      data.days = days;
+    }
+    return validateUsage(data);
+  } catch (error) {
+    if (args.usage) throw error;
+    warnings.push('Automatic import skipped. ' + error.message);
+  }
+}
+
 async function main() {
-  const { values: args } = parseArgs({ options: {
-    root: { type: 'string', default: '.' }, usage: { type: 'string' }, catalog: { type: 'string' },
-    'scan-only': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' },
-  } });
+  const options = { root: { type: 'string', default: '.' } };
+  for (const k of ['usage','catalog','html','share-html','model-map','format','days','sqlite','table','connect','scope'])
+    options[k] = { type: 'string' };
+  for (const k of ['scan-only','usage-template','json','no-discover','help']) options[k] = { type: 'boolean' };
+  const { values: args } = parseArgs({ options });
   if (args.help) return console.log(help);
-  if (args['scan-only'] && (args.usage || args.catalog)) throw new Error('Use --scan-only alone or with --root and --json.');
-  if (args.usage === '-' && args.catalog === '-') throw new Error('Only one input can come from stdin.');
-  const inventory = await scan(args.root);
-  const usage = args.usage ? validateUsage(await load(args.usage)) : undefined;
-  let result = { ...inventory, source: null };
+  const explicit = [args.usage, args.sqlite, args.connect].filter(Boolean).length;
+  if (explicit > 1 || Boolean(args.table) !== Boolean(args.sqlite) || Boolean(args.scope) !== Boolean(args.connect))
+    throw new Error('Select one source with --usage, --sqlite and --table, or --connect and --scope.');
+  if ((args['scan-only'] || args['usage-template']) && (explicit || args.catalog || args.html || args['share-html']))
+    throw new Error('Inventory and template modes cannot be combined with pricing, usage or HTML options.');
+  if (args.html && args['share-html']) throw new Error('Choose --html or --share-html.');
+  if ([args.usage, args.catalog, args['model-map']].filter(x => x === '-').length > 1)
+    throw new Error('Only one input can come from stdin.');
+  const inventory = await scan(args.root, args['model-map'] ? await load(args['model-map']) : {});
+  if (args['usage-template']) {
+    const ids = new Set(inventory.calls.filter(c => c.model && c.provider !== 'cheaper-inference').map(c => c.model));
+    if (!ids.size) throw new Error('No model IDs found. Supply --model-map for dynamic models.');
+    return console.log(JSON.stringify({models: [...ids].map(model => ({ model, input: null, output: null }))}, null, 2));
+  }
+  const usage = args['scan-only'] ? undefined : await usageFor(args, inventory.warnings);
+  const suggestions = insights(inventory, usage);
+  let result = { ...inventory, insights: suggestions, source: null };
   if (!args['scan-only']) {
+    let catalog;
     try {
-      const catalog = args.catalog ? await load(args.catalog) : await live();
-      result = { ...compare(inventory, catalog, usage),
-        source: args.catalog ? 'Local snapshot' : source + ' at ' + new Date().toISOString() };
+      catalog = args.catalog ? await load(args.catalog) : await live();
+      if (!Array.isArray(catalog?.models) || !catalog.models.length) throw new Error('Invalid catalog.');
     } catch (err) {
       result.warnings.push('Pricing unavailable. ' + err.message + ' No savings calculated.');
       process.exitCode = 2;
+    }
+    if (!process.exitCode) {
+      result = { ...compare(inventory, catalog, usage), insights: suggestions,
+        source: args.catalog ? 'Local snapshot' : source + ' at ' + new Date().toISOString() };
+      if (process.env.REDUCE_AI_COSTS_DEMO === '1') {
+        result.source += ' (illustrative demo only)';
+        result.warnings.push('Illustrative rates and usage only.');
+      }
+      const dest = args.html || args['share-html'];
+      if (dest) {
+        const { renderHTML } = await import('./html.mjs');
+        await writeFile(dest, renderHTML(result, { anonymous: !!args['share-html'] }), { flag: 'wx', mode: 0o600 });
+        console.error('Saved local report to ' + JSON.stringify(dest) + '. Review paths and cost data before sharing.');
+      }
     }
   }
   console.log(args.json ? JSON.stringify(result, null, 2) : render(result));

@@ -5,3 +5,9 @@ node_modules/
 ai-usage.json
 usage.json
 !examples/shop/usage.json
+__pycache__/
+*.egg-info/
+build/
+dist/
+*.whl
+ai-costs*.html

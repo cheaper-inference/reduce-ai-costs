@@ -1,0 +1,38 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { Script } from 'node:vm';
+import { documentShell, reportView } from '../skills/reduce-ai-costs/scripts/html.mjs';
+import { modelId } from '../skills/reduce-ai-costs/scripts/scan.mjs';
+import { startCalculator } from './app.mjs';
+
+const read = path => readFile(new URL(path, import.meta.url), 'utf8');
+
+// Keep the modules in separate scopes. Drop Node-only discovery from
+// imports.mjs and fail the build if either module gains other dependencies.
+async function browserModule(name, bindings) {
+  let source = await read('../skills/reduce-ai-costs/scripts/' + name + '.mjs');
+  if (name === 'imports') source = source.split('export async function discoverUsage(')[0];
+  source = source.replace(/^import \{ modelId \} from '\.\/scan\.mjs';\s*/, '').replace(/^export function /gm, 'function ');
+  if (/^\s*(?:import |export )|\bimport\s*\(|\bnode:|\bprocess\./m.test(source))
+    throw new Error('Review new dependencies before bundling ' + name + '.mjs.');
+  return `const { ${bindings} } = (() => {\n${source.trim()}\nreturn { ${bindings} };\n})();`;
+}
+
+export async function buildBrowserHTML() {
+  const example = async name => JSON.parse(await read('../examples/shop/' + name + '.json'));
+  const demo = JSON.stringify({ usage: await example('usage'), catalog: await example('catalog') })
+    .replaceAll('<', '\\u003c');
+  const script = `"use strict";
+${modelId.toString()}
+${await browserModule('compare', 'compare, validateUsage')}
+${await browserModule('imports', 'normalizeUsage')}
+${await browserModule('insights', 'insights')}
+const view = (${reportView.toString()})();
+(${startCalculator.toString()})({ normalizeUsage, validateUsage, compare, insights, view, demo: ${demo} });`;
+  new Script(script, { filename: 'calculator.js' });
+  return documentShell({ title: 'AI cost calculator', body: await read('form.html'),
+    script, web: true, css: await read('style.css') });
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
+  await writeFile(new URL('../docs/index.html', import.meta.url), await buildBrowserHTML());

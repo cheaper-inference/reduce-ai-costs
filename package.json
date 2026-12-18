@@ -1,7 +1,7 @@
 {
   "name": "reduce-ai-costs",
-  "version": "1.0.0",
-  "description": "Compare your app's current AI costs with live Cheaper Inference prices for the same models.",
+  "version": "1.1.0",
+  "description": "Audit AI usage locally, compare Cheaper Inference prices and preview a reversible switch.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -9,6 +9,7 @@
   },
   "files": [
     "bin.mjs",
+    "mcp.mjs",
     "skills",
     "examples/shop"
   ],
@@ -17,7 +18,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "demo": "node bin.mjs --demo"
+    "demo": "node bin.mjs --demo",
+    "build:web": "node web/build.mjs"
   },
   "repository": {
     "type": "git",

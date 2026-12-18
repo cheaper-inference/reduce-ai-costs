@@ -1,0 +1,40 @@
+name: Reduce AI Costs
+description: Review AI model changes at current list and Cheaper Inference rates without running application code
+inputs:
+  root:
+    description: Directory containing the proposed checkout, relative to the workspace
+    required: false
+    default: .
+  base:
+    description: Separate base checkout directory for a pull request review
+    required: false
+  usage:
+    description: Workspace-relative trusted aggregate usage JSON for the base, or current tree for recurring reviews
+    required: false
+  catalog:
+    description: Workspace-relative trusted public catalog snapshot to skip the live catalog GET
+    required: false
+  budget-usd:
+    description: Monthly provider list budget, failing if exceeded or usage cannot be fully attributed
+    required: false
+  comment:
+    description: Post a report on a trusted same-repository pull request with an explicit token
+    default: 'false'
+    required: false
+  github-token:
+    description: Token with pull-requests write access for optional PR comments only
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Compare inference costs
+      shell: bash
+      env:
+        COST_ROOT: ${{ inputs.root }}
+        COST_BASE: ${{ inputs.base }}
+        COST_USAGE: ${{ inputs.usage }}
+        COST_CATALOG: ${{ inputs.catalog }}
+        COST_BUDGET: ${{ inputs.budget-usd }}
+        COST_COMMENT: ${{ inputs.comment }}
+        COST_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/skills/reduce-ai-costs/scripts/monitor.mjs" --github

@@ -1,0 +1,85 @@
+<div id="editor">
+  <div class="intro">
+    <div>
+      <p class="kicker">AI cost calculator</p>
+      <h1>What could you save?</h1>
+      <p>Compare the models you already use with Cheaper Inference prices.</p>
+    </div>
+    <button type="button" id="demo"><span>Try an example</span> <span aria-hidden="true">↗</span></button>
+  </div>
+  <noscript>Enable JavaScript to calculate prices locally in this browser.</noscript>
+  <form id="calculator" autocomplete="off">
+    <div class="split">
+      <h2>Your token usage</h2>
+      <div class="group" aria-label="Usage input method" role="group">
+        <button type="button" data-mode="manual" aria-pressed="true">Enter totals</button>
+        <button type="button" data-mode="file" aria-pressed="false">Open file</button>
+        <button type="button" data-mode="paste" aria-pressed="false">Paste data</button>
+      </div>
+    </div>
+    <fieldset id="manual">
+      <p class="fine">Use one row per model. Exclude cached tokens from ordinary input. Leave cost blank to compare list prices.</p>
+      <div id="entries"></div>
+      <template id="usage-row">
+        <div class="entry">
+          <div class="inputs">
+            <label>Model ID<input name="model" required maxlength="150" spellcheck="false" placeholder="gpt-5.4-mini"></label>
+            <label>Ordinary input<input name="input" required type="number" min="0" step="1" placeholder="12000000"></label>
+            <label>Output<input name="output" required type="number" min="0" step="1" placeholder="2500000"></label>
+            <label>Token cost (USD)<input name="current_usd" type="number" min="0" step="any" placeholder="Optional"></label>
+            <button class="remove" type="button" aria-label="Remove model" title="Remove model">×</button>
+          </div>
+          <details>
+            <summary>Cache usage</summary>
+            <div class="inputs caches">
+              <label>Cache read tokens<input name="cache_read" type="number" min="0" step="1" placeholder="0"></label>
+              <label>Cache write tokens<input name="cache_write" type="number" min="0" step="1" placeholder="0"></label>
+            </div>
+          </details>
+        </div>
+      </template>
+      <button type="button" id="add">+ Add model</button>
+    </fieldset>
+    <fieldset id="file" hidden disabled>
+      <label>Usage file<input type="file" id="usage" accept=".csv,.json,.jsonl,.ndjson" required></label>
+    </fieldset>
+    <fieldset id="paste" hidden disabled>
+      <label>CSV, JSON or JSONL<textarea id="pasted" rows="5" spellcheck="false" required placeholder="model,input,output,current_usd&#10;gpt-5.4-mini,12000000,2500000,20.85"></textarea></label>
+    </fieldset>
+    <fieldset id="import-settings" hidden disabled>
+      <label>Export format
+        <select id="format">
+          <option value="auto">Detect automatically</option>
+          <option value="openai">OpenAI</option><option value="anthropic">Anthropic</option>
+          <option value="openrouter">OpenRouter</option><option value="langfuse">Langfuse</option>
+          <option value="omniroute">OmniRoute</option>
+        </select>
+      </label>
+      <p class="fine">Open a CSV, JSON or JSONL export with model IDs and token counts. Keep keys and prompts out of the data.</p>
+    </fieldset>
+    <div class="settings">
+      <div>
+        <label>Days covered <span class="fine">(optional)</span>
+          <input id="days" type="number" min="1" step="1" placeholder="Automatic">
+        </label>
+        <p class="fine" id="period">Totals default to one month. Enter the number of days to project a shorter period to 30 days.</p>
+      </div>
+      <div>
+        <label>Price source
+          <select id="source"><option value="live">Live public catalog</option><option value="local">Local catalog JSON</option></select>
+        </label>
+        <p class="fine" id="live-info">Fetches the full price list once when you compare. Your usage stays in this browser.</p>
+        <div id="snapshot-label" hidden>
+          <p class="fine">Use an existing snapshot or <a href="https://api.cheaperinference.com/public/models" target="_blank" rel="noopener noreferrer">open the public catalog</a> and save it as JSON.</p>
+          <label>Catalog file<input type="file" id="snapshot" accept=".json" disabled required></label>
+        </div>
+      </div>
+    </div>
+    <p class="notice" id="error" role="alert" hidden></p>
+    <div class="split submit">
+      <p class="fine">No account or API key needed. No usage data is uploaded.</p>
+      <button class="primary" id="submit" type="submit">Compare costs <span aria-hidden="true">→</span></button>
+    </div>
+  </form>
+</div>
+<div id="results" hidden tabindex="-1"></div>

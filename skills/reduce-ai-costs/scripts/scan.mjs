@@ -38,7 +38,7 @@ function tokenize(source, python) {
 // Only expose plausible model IDs. Never return source snippets, credentials,
 // full URLs, or evaluated expressions in the inventory.
 export function modelId(value) {
-  if (!value || !/^\w[\w./:-]{0,149}$/.test(value) || value.includes('//')) return null;
+  if (typeof value !== 'string' || !/^\w[\w./:-]{0,149}$/.test(value) || value.includes('//')) return null;
   if (/^(?:sk-|ci_live_|ci_test_|AIza|gh[pousr]_|AKIA|eyJ)|[a-zA-Z0-9]{32}/.test(value)) return null;
   return value;
 }
@@ -53,12 +53,43 @@ function route(value) {
   ]).get(host) || 'unknown';
 }
 
-function features(t, fields, start, end, method) {
+const hosted = /^(?:web_search(?:_preview)?|web_fetch|file_search|code_interpreter|code_execution|image_generation|computer(?:_use)?(?:_preview)?|mcp|tool_search)(?:[_-]\d[\d-]*)?$/;
+
+function classifyTools(t, ends, start, fields, found) {
+  // A literal array can still contain spread values or provider-specific tools.
+  if (t[start] === '[' && ends[start]) {
+    for (let i = start + 1; i < ends[start]; i++) {
+      if (t[i] === ',') continue;
+      if (t[i] !== '{' || !ends[i]) {
+        found.add('dynamic_tools');
+        if (ends[i] > i) i = ends[i];
+        continue;
+      }
+      const tool = fields(i);
+      const type = literal(t[tool.get('type')]);
+      if (hosted.test(type)) found.add('hosted_tools');
+      else if (type !== 'function' && !(tool.has('input_schema') && tool.has('name') && !tool.has('type')))
+        found.add('dynamic_tools');
+      if (tool.has('...')) found.add('dynamic_tools');
+      i = ends[i];
+    }
+  } else if (t[start] === '{') {
+    const spec = fields(start);
+    for (const i of spec.values()) {
+      if (t[i+2] === 'tools' && /^(?:webSearch(?:Preview)?|fileSearch|codeInterpreter|imageGeneration)$/.test(t[i+4]))
+        found.add('hosted_tools');
+      else if (t[i] !== 'tool' || t[i+1] !== '(') found.add('dynamic_tools');
+    }
+  } else found.add('dynamic_tools');
+}
+
+function features(t, fields, start, end, method, ends, readFields) {
   const found = new Set();
   const has = (...keys) => keys.some(k => fields.has(k) && !['false', 'False', 'null', 'None'].includes(t[fields.get(k)]));
   if (/stream/i.test(method) || has('stream')) found.add('streaming');
   if (has('tools', 'tool_choice', 'functions', 'function_call')) found.add('tools');
-  if (has('tools') && !['[', '{'].includes(t[fields.get('tools')])) found.add('dynamic_tools');
+  if (has('tools')) classifyTools(t, ends, fields.get('tools'), readFields, found);
+  if (has('functions') && t[fields.get('functions')] !== '[') found.add('dynamic_tools');
   if (has('service_tier', 'serviceTier', 'zdr', 'region', 'extra_body')) found.add('pricing_options');
   if (fields.has('...') || (!fields.size && start + 1 < end)) found.add('dynamic_options');
   if (has('reasoning', 'reasoning_effort', 'thinking', 'thinkingConfig')) found.add('reasoning');
@@ -66,15 +97,8 @@ function features(t, fields, start, end, method) {
   if (has('output_schema', 'response_schema', 'responseSchema') || /parse|Object$/.test(method)) found.add('json_schema');
   for (let j = start; j < end; j++) {
     const key = literal(t[j]) ?? t[j];
-    if (t[j - 1] === '.' && t[j - 2] === 'tools' && /^(?:webSearch(?:Preview)?|fileSearch|codeInterpreter|imageGeneration)$/.test(key)) {
-      found.add('hosted_tools');
-    }
     if (t[j + 1] !== ':' && t[j + 1] !== '=') continue;
     const type = key === 'type' && literal(t[j + 2]);
-    if (/^(?:web_search(?:_preview)?|web_fetch|file_search|code_interpreter|code_execution|image_generation|computer(?:_use)?(?:_preview)?|mcp|tool_search)(?:[_-]\d[\d-]*)?$/.test(type)) {
-      found.add('tools');
-      found.add('hosted_tools');
-    }
     if (type === 'json_schema' || type === 'json_object') found.add(type);
     if (['image', 'image_url', 'input_image'].includes(type) || key === 'image_url') found.add('vision');
     if (key === 'cache_control') found.add('prompt_caching');
@@ -83,18 +107,102 @@ function features(t, fields, start, end, method) {
   return [...found].sort();
 }
 
-function inspect(source, path, sdks, calls) {
+function inspect(source, path, sdks, calls, modelMap) {
   const python = path.endsWith('.py');
   const { t, lines, ends } = tokenize(source, python);
+  const sourceLines = source.split('\n');
   const imports = new Set(), constants = new Map(), clients = new Map(), models = new Map();
+  const configs = new Map(), modelVars = new Map(), aliases = new Map();
   const anthropic = python ? 'anthropic' : '@anthropic-ai/sdk';
   const google = python ? 'google-genai' : '@google/genai';
   const legacyGoogle = python ? 'google-generativeai' : '@google/generative-ai';
+
+  // Local signals for cost review. Keep counts and flags, never prompt text.
+  function integer(options, ...names) {
+    for (const name of names) {
+      const index = options.get(name);
+      if (/^\d{1,9}$/.test(t[index]) && boundary(index)) return Number(t[index]);
+    }
+  }
+  function inLoop(i) {
+    const indent = line => sourceLines[line - 1].search(/\S/);
+    for (let j = i - 1; j >= 0 && i - j < 300; j--) {
+      if (!python && ['map','forEach'].includes(t[j]) && t[j - 1] === '.' && ends[j + 1] > i) return true;
+      if (t[j] !== 'for' && t[j] !== 'while') continue;
+      if (python) {
+        if (lines[j] < lines[i] && sourceLines.slice(lines[j], lines[i]).every(line =>
+          !line.trim() || line.search(/\S/) > indent(lines[j]))) return true;
+      } else {
+        const body = ends[j + 1] + 1;
+        if (t[body] === '{' && ends[body] > i && body < i) return true;
+      }
+    }
+    return false;
+  }
+  function hints(i, params, client) {
+    const h = {};
+    const limit = integer(params, 'max_tokens', 'maxTokens', 'max_output_tokens', 'maxOutputTokens', 'max_completion_tokens');
+    const retries = integer(params, 'maxRetries', 'max_retries') ?? client?.retries;
+    const steps = integer(params, 'maxSteps', 'max_steps');
+    if (limit !== undefined) h.outputLimit = limit;
+    if (retries !== undefined) h.retries = retries;
+    if (steps) h.steps = steps;
+    if (inLoop(i)) h.inLoop = true;
+    const message = params.get('messages') ?? params.get('input');
+    let prefix = params.get('system') ?? params.get('instructions');
+    if (t[message] === '[' && t[message + 1] === '{') {
+      const first = fields(message + 1);
+      if (['system','developer'].includes(value(first.get('role')))) prefix ??= first.get('content');
+    }
+    const chars = value(prefix)?.length;
+    if (chars >= 1024) h.prefixChars = chars;
+    if (/^(?:history|chat_history|conversation_history|chatHistory)$/i.test(t[message])) h.history = true;
+    return h;
+  }
 
   // Limit lookup to a simple, complete literal or identifier.
   function value(i) {
     if (t[i] == null || (lines[i] === lines[i + 1] && !/^[,;)}\]]$/.test(t[i + 1]))) return;
     return literal(t[i]) ?? constants.get(t[i]);
+  }
+  // Read only literal defaults and an explicit, nonsecret model map. Do not
+  // read .env files, the host environment, or any imported code.
+  function resolve(i) {
+    if (i == null) return {};
+    const prefix = t.slice(i, i + 6).join('');
+    let env, fallback, end;
+    if (prefix.startsWith('process.env.') || prefix.startsWith('process.env[') || prefix.startsWith('os.environ[')) {
+      env = t[i + 3] === '.' ? t[i + 4] : literal(t[i + 4]);
+      end = i + (t[i + 3] === '.' ? 4 : 5);
+    } else if (prefix.startsWith('os.getenv(') || prefix === 'os.environ.get(' || prefix.startsWith('getenv(')) {
+      const open = i + (t[i] === 'getenv' ? 1 : t[i+2] === 'environ' ? 5 : 3);
+      env = literal(t[open + 1]);
+      end = ends[open];
+      if (t[open + 2] === ',') fallback = value(open + 3);
+    } else {
+      let key = t[i];
+      if (configs.has(key)) {
+        const prop = t[i + 1] === '.' ? t[i + 2] : t[i + 1] === '[' && literal(t[i + 2]);
+        const at = configs.get(key).get(prop);
+        if (at != null && at < i && (prop === 'model' || /model/i.test(prop))) {
+          const last = t[i + 1] === '.' ? i + 2 : i + 3;
+          if (boundary(last)) return modelVars.get(key + '.' + prop) ?? {};
+        }
+      }
+      if (boundary(i) && modelVars.has(key)) return modelVars.get(key);
+      return { model: modelId(value(i)) };
+    }
+    if (!envKey(env) || !end) return {};
+    const op = t[end + 1] + t[end + 2];
+    if (op === '||' || op === '??') fallback = value(end + 3);
+    else if (t[end + 1] === 'or') fallback = value(end + 2);
+    else if (!boundary(end)) return {};
+    if (modelMap.has(env)) return { model: modelMap.get(env), modelSource: 'map', modelEnv: env };
+    const model = modelId(fallback);
+    return { model, ...(model && { modelSource: 'default' }), modelEnv: env };
+  }
+  function boundary(i) {
+    return lines[i] !== lines[i + 1] || /^[,;)}\]]$/.test(t[i + 1]);
   }
   function fields(open) {
     if (t[open] === '(' && t[open + 1] === '{') open++;
@@ -120,7 +228,26 @@ function inspect(source, path, sdks, calls) {
     if (t[i] === '=' && /^\w+$/.test(t[i - 1]) && t[i + 1] !== '=' &&
         (!python || lines[i - 2] !== lines[i] || t[i - 2] === ';')) {
       const key = t[i - 1];
-      constants.set(key, constants.has(key) ? undefined : value(i + 1));
+      const repeated = constants.has(key);
+      modelVars.set(key, repeated ? {} : resolve(i + 1));
+      constants.set(key, repeated ? undefined : value(i + 1));
+      configs.delete(key);
+      aliases.delete(key);
+      if (!repeated && t[i + 1] === '{' && boundary(ends[i + 1])) {
+        const config = fields(i + 1);
+        if (!config.has('...')) {
+          configs.set(key, config);
+          for (const [prop, index] of config) {
+            if (/model/i.test(prop)) modelVars.set(key + '.' + prop, resolve(index));
+          }
+        }
+      }
+      if (clients.has(t[i+1]) && t[i+2] === '.') {
+        let j = i + 3;
+        while (t[j+1] === '.' && t[j+2] !== 'bind') j += 2;
+        if (boundary(j) || (t[j+2] === 'bind' && t[j+3] === '('))
+          aliases.set(key, { chain: t.slice(i + 1, j + 1).join(''), client: clients.get(t[i+1]) });
+      }
       const alias = clients.get(t[i + 1]);
       if (alias && (lines[i + 1] !== lines[i + 2] || t[i + 2] === ';')) clients.set(key, alias);
       else clients.delete(key);
@@ -131,10 +258,11 @@ function inspect(source, path, sdks, calls) {
     while (t[first - 1] === '.' && /^[\w$]+$/.test(t[first - 2])) first -= 2;
     const assign = first - (t[first - 1] === 'new' ? 2 : 1);
     const dest = t[assign] === '=' ? t[assign - 1] : undefined;
-    const chain = t.slice(first, i).join('');
+    const alias = first === i - 1 ? aliases.get(method) : null;
+    const chain = alias?.chain ?? t.slice(first, i).join('');
     const name = ['this', 'self'].includes(t[first]) ? t[first + 2] : t[first];
-    const client = clients.get(name) ?? (t[first - 1] === '.' ? clients.get(first - 2) : undefined);
-    let endpoint, sdk, provider, customBase = false, model, args = i;
+    const client = alias?.client ?? clients.get(name) ?? (t[first - 1] === '.' ? clients.get(first - 2) : undefined);
+    let endpoint, sdk, provider, customBase = false, model, modelSource, modelEnv, args = i;
 
     if (/^(?:Async)?(?:AzureOpenAI|OpenAI|Anthropic)$|^create(?:OpenAI|Anthropic|GoogleGenerativeAI)$|^GoogleGen(?:erative)?AI$/.test(method)
         || /(?:^|\.)genai\.Client$/.test(chain)) {
@@ -147,7 +275,7 @@ function inspect(source, path, sdks, calls) {
       const opaqueConfig = !python && !['{', ')'].includes(t[i + 1]) && method !== 'GoogleGenerativeAI';
       customBase = base !== undefined || method.includes('Azure') || opaqueConfig || options.has('...');
       if (customBase) provider = route(value(base));
-      const meta = { provider, sdk, customBase };
+      const meta = { provider, sdk, customBase, retries: integer(options, "max_retries", "maxRetries") };
       if (dest) clients.set(dest, meta);
       clients.set(ends[i], meta);
       sdks.add(sdk);
@@ -156,7 +284,7 @@ function inspect(source, path, sdks, calls) {
 
     if (method === 'GenerativeModel' || method === 'getGenerativeModel') {
       const key = fields(i).get('model') ?? fields(i).get('model_name') ?? i + 1;
-      const meta = { sdk: legacyGoogle, provider: 'google', model: modelId(value(key)), customBase: false };
+      const meta = { sdk: legacyGoogle, provider: 'google', ...resolve(key), customBase: false };
       if (dest) clients.set(dest, meta);
       clients.set(ends[i], meta);
       sdks.add(legacyGoogle);
@@ -167,7 +295,7 @@ function inspect(source, path, sdks, calls) {
     if (client?.sdk.startsWith('@ai-sdk/') || (selector && imports.has('@ai-sdk/' + selector[1]))) {
       const family = client?.sdk.split('/')[1] ?? selector[1];
       const meta = client ?? { sdk: '@ai-sdk/' + family, provider: family, customBase: false };
-      const entry = { ...meta, model: modelId(value(i + 1)),
+      const entry = { ...meta, ...resolve(i + 1),
         endpoint: family === 'anthropic' ? 'messages' : family === 'google' ? 'generateContent'
           : ['chat', 'responses'].includes(method) ? method : 'unknown' };
       if (dest) models.set(dest, entry);
@@ -177,19 +305,19 @@ function inspect(source, path, sdks, calls) {
       const at = fields(i).get('model');
       const name = t[at], kind = t[at + 1] === '.' ? t[at + 2] : '';
       const meta = models.get(name) ?? clients.get(name);
-      if (meta) ({ provider, sdk, customBase, endpoint, model } = meta);
+      if (meta) ({ provider, sdk, customBase, endpoint, model, modelSource, modelEnv } = meta);
       else if (imports.has('@ai-sdk/' + name)) {
         provider = name;
         sdk = '@ai-sdk/' + name;
       } else if (imports.has('ai')) {
         provider = 'unknown';
         sdk = 'ai';
-        model = modelId(value(at));
+        ({ model, modelSource, modelEnv } = resolve(at));
       } else continue;
       endpoint ??= sdk.endsWith('/anthropic') ? 'messages' : sdk.endsWith('/google') ? 'generateContent'
         : ['chat', 'responses'].includes(kind) ? kind : 'unknown';
       const selectorOpen = at + (kind ? 3 : 1);
-      if (model === undefined && t[selectorOpen] === '(') model = modelId(value(selectorOpen + 1));
+      if (model === undefined && t[selectorOpen] === '(') ({ model, modelSource, modelEnv } = resolve(selectorOpen + 1));
     } else if (['fetch', 'post', 'request'].includes(method)) {
       const url = value(i + 1) ?? value(fields(i).get('url'));
       if (!url) continue;
@@ -216,18 +344,33 @@ function inspect(source, path, sdks, calls) {
       else continue;
       provider = endpoint === 'messages' ? 'anthropic' : endpoint === 'generateContent' ? 'google' : 'openai';
       sdk = provider === 'anthropic' ? anthropic : provider === 'google' ? google : 'openai';
-      if (client) ({ provider, sdk, customBase, model } = client);
+      if (client) ({ provider, sdk, customBase, model, modelSource, modelEnv } = client);
       else if (!imports.has(name) || name !== provider) provider = 'unknown';
     }
     const params = fields(args);
-    if (model === undefined) model = modelId(value(params.get('model')));
+    if (model === undefined) ({ model, modelSource, modelEnv } = resolve(params.get('model')));
     sdks.add(sdk);
-    calls.push({ path, line: lines[i], sdk, provider, model, endpoint, customBase,
-      features: features(t, params, args, ends[args], method) });
+    const call = { path, line: lines[i], sdk, provider, model: model ?? null, endpoint, customBase,
+      features: features(t, params, args, ends[args], alias ? chain.split('.').pop() : method, ends, fields) };
+    const signals = hints(i, params, client);
+    if (Object.keys(signals).length) call.hints = signals;
+    if (modelEnv) call.modelEnv = modelEnv;
+    if (modelSource) call.modelSource = modelSource;
+    calls.push(call);
   }
 }
 
-export async function scan(root) {
+const envKey = key => typeof key === 'string' && /^[a-z_]\w*$/i.test(key)
+  && !/(?:secret|key|token|pass|credential|authorization|private)/i.test(key);
+
+export async function scan(root, modelMap = {}, { onSource } = {}) {
+  if (!modelMap || typeof modelMap !== 'object' || Array.isArray(modelMap))
+    throw new Error('Expected a JSON object for the model map.');
+  const bindings = new Map(Object.entries(modelMap));
+  for (const [key, id] of bindings) {
+    if ((!envKey(key) && !/^[^\x00-\x1f:]+:[1-9]\d*$/.test(key)) || !modelId(id))
+      throw new Error('Model maps accept only environment names or relative path:line keys and nonsecret model IDs.');
+  }
   if (!(await lstat(root)).isDirectory()) throw new Error('Choose a project directory, not a symlink.');
   const calls = [], sdks = new Set(), warnings = [];
   let files = 0, bytes = 0, skipped = 0;
@@ -265,13 +408,28 @@ export async function scan(root) {
         }
       } else {
         files++;
+        onSource?.(source, relative(root, file));
         if (/ai|anthropic|claude|generat|stream|completions|responses|messages|embeddings|fetch|post/i.test(source)) {
-          inspect(source, relative(root, file), sdks, calls);
+          inspect(source, relative(root, file), sdks, calls, bindings);
         }
       }
     }
   }
   await walk(root);
   if (skipped) warnings.push(`Skipped ${skipped} unreadable or oversized files or directories (1 MiB per file, 64 MiB total).`);
+  const unused = new Set(bindings.keys());
+  for (const c of calls) {
+    const key = c.path + ':' + c.line;
+    if (c.modelEnv) unused.delete(c.modelEnv);
+    if (bindings.has(key)) {
+      const id = bindings.get(key);
+      if (!unused.delete(key) || (c.model && c.modelSource !== 'default' && c.model !== id))
+        throw new Error('Ambiguous model map. Check for conflicting IDs or multiple calls on one line.');
+      c.model = id;
+      c.modelSource = 'map';
+    }
+    if (c.modelSource === 'default') c.features.push('unconfirmed_default');
+  }
+  if (unused.size) warnings.push(unused.size + ' model map entries did not match detected calls.');
   return { calls, sdks: [...sdks].sort(), warnings, files };
 }

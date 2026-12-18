@@ -10,7 +10,7 @@ test('the standalone demo works outside the checkout and uses only the bundled f
     cwd: tmpdir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000,
   });
   const { rows, totals, source } = JSON.parse(result);
-  assert.equal(source, 'Local snapshot');
+  assert.equal(source, 'Local snapshot (illustrative demo only)');
   assert.equal(rows.length, 1);
   assert.equal(rows[0].calls[0].keepSdk, true);
   assert.deepEqual(rows[0].calls[0].featureSupport, { streaming: true, tools: true });

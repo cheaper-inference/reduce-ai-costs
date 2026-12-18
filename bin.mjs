@@ -2,17 +2,31 @@
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
-if (args.includes('--demo')) {
-  if (args.some(arg => !['--demo', '--json'].includes(arg))) {
-    console.error('Use --demo alone or with --json.');
-    process.exit(1);
+try {
+  if (args[0] === 'migrate') {
+    const { runMigration } = await import('./skills/reduce-ai-costs/scripts/migrate.mjs');
+    await runMigration(args.slice(1));
+  } else if (args[0] === 'benchmark') {
+    const { runBenchmark } = await import('./skills/reduce-ai-costs/scripts/benchmark.mjs');
+    await runBenchmark(args.slice(1));
+  } else if (args[0] === 'monitor') {
+    const { monitor } = await import('./skills/reduce-ai-costs/scripts/monitor.mjs');
+    await monitor(args.slice(1));
+  } else {
+    if (args.includes('--demo')) {
+      if (args.filter(arg => arg === '--demo').length > 1) throw new Error('Specify --demo once.');
+      const demo = path => fileURLToPath(new URL('./examples/shop/' + path, import.meta.url));
+      const extra = args.filter(a => a !== '--demo' && a !== '--json');
+      if (extra.length && (extra.length !== 2 || extra[0] !== '--html' || extra[1].startsWith('-')))
+        throw new Error('Use --demo with optional --json or --html FILE.');
+      process.argv.splice(2, args.length, '--root', demo(''), '--usage', demo('usage.json'),
+        '--catalog', demo('catalog.json'), ...args.filter(a => a !== '--demo'));
+      console.error('Demo only. Both the usage and the prices are illustrative. No network requests.');
+      process.env.REDUCE_AI_COSTS_DEMO = '1';
+    }
+    await import('./skills/reduce-ai-costs/scripts/audit.mjs');
   }
-  const demo = path => fileURLToPath(new URL('./examples/shop/' + path, import.meta.url));
-  process.argv.splice(2, args.length, '--root', demo(''), '--usage', demo('usage.json'),
-    '--catalog', demo('catalog.json'), ...args.filter(arg => arg === '--json'));
-  console.error('Demo only. Both the usage and the prices are illustrative. No network requests.');
+} catch (err) {
+  console.error(err.message);
+  process.exitCode = 1;
 }
-if (args.includes('--help')) {
-  console.log('Run reduce-ai-costs from the application directory or try --demo for a free offline example.');
-}
-await import('./skills/reduce-ai-costs/scripts/audit.mjs');

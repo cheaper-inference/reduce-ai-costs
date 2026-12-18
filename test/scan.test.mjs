@@ -166,3 +166,51 @@ provider.responses.create({model:'gpt-5', service_tier:'flex'});
   assert.deepEqual(calls[2].features, ['dynamic_tools', 'tools']);
   assert.deepEqual(calls[3].features, ['pricing_options']);
 });
+
+test('resolves JS and Python defaults safely, then accepts explicit deployment mappings', async t => {
+  const dir = await project(t, {
+    'app.py': 'from openai import OpenAI\napi = OpenAI()\n' +
+      'CFG = {"model": os.getenv("LLM_MODEL", "gpt-5-mini")}\n' +
+      'ask = api.responses.create\nask(model=CFG["model"])\n' +
+      'api.responses.create(model=os.environ["CHAT_MODEL"])\n' +
+      'api.responses.create(model=os.environ.get("OTHER_MODEL", "gpt-4.1"))\n',
+    'lib.ts': 'const api = new OpenAI();\n' +
+      'const cfg = {model: process.env.LLM_MODEL ?? "gpt-5-mini"};\n' +
+      'const ask = api.chat.completions.create.bind(api.chat.completions);\n' +
+      'ask({model: cfg.model});\n' +
+      'api.responses.create({model: process.env["CHAT_MODEL"] || "gpt-5"});\n' +
+      'api.responses.create({model: deployment.name});\n',
+  });
+  const {calls} = await scan(dir);
+  assert.deepEqual(calls.map(c => c.model), ['gpt-5-mini', null, 'gpt-4.1', 'gpt-5-mini', 'gpt-5', null]);
+  assert.ok(calls.filter(c => c.model).every(c => c.features.includes('unconfirmed_default')));
+  assert.ok(calls.every(c => c.provider === 'openai'));
+  const mapped = await scan(dir, { LLM_MODEL: 'gpt-5', CHAT_MODEL: 'gpt-4o', 'lib.ts:6': 'gpt-4o-mini' });
+  assert.deepEqual(mapped.calls.map(c => c.model), ['gpt-5', 'gpt-4o', 'gpt-4.1', 'gpt-5', 'gpt-4o', 'gpt-4o-mini']);
+  assert.deepEqual(mapped.calls.filter(c => c.features.includes('unconfirmed_default')).map(c => c.model), ['gpt-4.1']);
+});
+
+test('rejects malformed, sensitive or conflicting model bindings without echoing values', async t => {
+  const dir = await project(t, {
+    'app.ts': 'const api = new OpenAI();\napi.responses.create({model:"gpt-5"});\n' +
+      'api.responses.create({model:process.env.API_SECRET});\n' +
+      'api.responses.create({model:x}); api.responses.create({model:y});',
+  });
+  assert.equal((await scan(dir)).calls[1].modelEnv, undefined);
+  for (const map of [null, [], { X: 3 }, { X: 'sk-secret' }, { API_KEY: 'x' }, {'app.ts:2':'gpt-4o'}, {'app.ts:4':'gpt-4o'}]) {
+    await assert.rejects(scan(dir, map), error => !/sk-secret|API_KEY/.test(error.message));
+  }
+});
+
+test('mixed and nonliteral tool lists are not verified inline function tools', async t => {
+  const dir = await project(t, {
+    'app.ts': 'const api = new OpenAI();\n' +
+      'api.responses.create({model:"gpt-5",tools:[{type:"function"},...providerTools]});\n' +
+      'api.responses.create({model:"gpt-5",tools:[toolFactory()]});\n' +
+      'api.responses.create({model:"gpt-5",tools:[{type:"code_interpreter"}, {type:"function"}]});\n' +
+      'api.responses.create({model:"gpt-5",tools:[{type:"function",parameters:{type:"web_search"}}]});\n',
+  });
+  assert.deepEqual((await scan(dir)).calls.map(c => c.features), [
+    ['dynamic_tools','tools'], ['dynamic_tools','tools'], ['hosted_tools','tools'], ['tools'],
+  ]);
+});
