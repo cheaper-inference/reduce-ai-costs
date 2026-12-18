@@ -3,7 +3,7 @@
 Install the package in your application directory. Keep your existing OpenAI or Anthropic SDK.
 
 ```sh
-npm install https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.2.0
+npm install https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0
 ```
 
 Add `ai-usage.jsonl` to your application's `.gitignore`. Keep the log in a trusted, private directory. Add the import and `trackUsage(client)` to the server code where you construct your existing client.

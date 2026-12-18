@@ -1,9 +1,19 @@
 # Install Reduce AI Costs in a coding agent
 
+From your project, use the Skills CLI and select the agent you use.
+
+```sh
+npx skills add cheaper-inference/reduce-ai-costs --skill reduce-ai-costs
+```
+
+You can also use the [Claude Code marketplace](distribution.md#claude-code-marketplace) or [VS Code extension](distribution.md#vs-code). Use one method per agent.
+
+## Install from a pinned release
+
 Open the project you want to audit. Run this command with Node.js 18.3+ and npm, replacing `codex` with your agent from the table.
 
 ```sh
-npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.2.0 install --agent codex
+npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0 install --agent codex
 ```
 
 If you already [installed the CLI](../README.md#install-and-run), use `reduce-ai-costs install --agent codex` instead. The installer copies the skill, its scripts and its references. It does not configure an account, install an SDK into your application or change your routing.

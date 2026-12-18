@@ -1,0 +1,12 @@
+{
+  "name": "cheaper-inference-costs",
+  "owner": { "name": "Cheaper Inference" },
+  "metadata": { "description": "Local AI usage audits and model price comparisons by Cheaper Inference." },
+  "plugins": [
+    {
+      "name": "reduce-ai-costs",
+      "source": "./",
+      "description": "Audit LLM costs locally, check for cost regressions and estimate savings using your own token usage."
+    }
+  ]
+}

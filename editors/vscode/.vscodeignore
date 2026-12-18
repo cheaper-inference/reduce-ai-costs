@@ -1,0 +1,5 @@
+.gitignore
+.vscodeignore
+build.mjs
+check.cjs
+*.vsix

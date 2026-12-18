@@ -37,11 +37,16 @@ jobs:
         run: |
           npm test
           python -m unittest discover -s test -p 'test_tracking.py'
-      - name: Install the advertised GitHub release in an empty project
+      - name: Install the public GitHub archive in an empty project
         run: |
           version=$(node -p 'require("./package.json").version')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          url="https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v$version"
+          ref="$GITHUB_SHA"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+            ref="$GITHUB_REF_NAME"
+          fi
+          url="https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/$ref"
           mkdir 'sample app'
           cd 'sample app'
           npx --yes "$url" --demo --json > demo.json
@@ -54,6 +59,6 @@ jobs:
           echo '{"name":"consumer","private":true}' > package.json
           npm install --ignore-scripts --no-audit --no-fund "$url"
           node --input-type=module -e "import {trackUsage} from 'reduce-ai-costs'; if (typeof trackUsage !== 'function') process.exit(1)"
-          python -m pip install "https://github.com/cheaper-inference/reduce-ai-costs/archive/refs/tags/v$version.tar.gz"
+          python -m pip install "https://github.com/cheaper-inference/reduce-ai-costs/archive/$ref.tar.gz"
           python -c 'from reduce_ai_costs import track_usage, main; assert callable(track_usage); raise SystemExit(main())' --demo --json > python-demo.json
           node -e "if (require('./python-demo.json').totals.savings !== 3240) process.exit(1)"

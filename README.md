@@ -2,16 +2,36 @@
 
 Find the OpenAI and Anthropic calls that would cost less through [Cheaper Inference](https://www.cheaperinference.com). Keep your models and SDKs. See the dollar difference and review a reversible code change before routing any traffic.
 
+## Install the skill
+
+Run this in the project you want to audit, then select your coding agent.
+
+```sh
+npx skills add cheaper-inference/reduce-ai-costs --skill reduce-ai-costs
+```
+
+For Claude Code 2.1.275 or newer, you can install the plugin directly instead.
+
+```text
+/plugin install reduce-ai-costs --marketplace cheaper-inference/reduce-ai-costs
+```
+
+Start a new session and ask the agent to review the project.
+
+> Show which model calls cost the most and which could use fewer tokens. Compare the same models on Cheaper Inference. Tell me how much of my bill you could verify. Ask before making changes or sending live requests.
+
+[Claude Code marketplace](docs/distribution.md#claude-code-marketplace) · [Cursor and OpenClaw](docs/distribution.md#cursor-and-openclaw) · [VS Code](docs/distribution.md#vs-code) · [GitHub Actions](docs/monitoring.md) · [Python](#python)
+
 ## Install and run
 
 Run these commands in your application directory with [Node.js](https://nodejs.org/) 18.3+ and npm. We recommend Node.js 24. The audit is free and requires no account or API key.
 
 ```sh
-npm install -g https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.2.0
+npm install -g https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0
 reduce-ai-costs
 ```
 
-Prefer a one-time check? Run `npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.2.0` in your project. Both commands install directly from the [GitHub release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.2.0).
+Prefer a one-time check? Run `npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0` in your project. Both commands install directly from the [GitHub release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.3.0).
 
 The first run finds SDKs and model calls in JavaScript, TypeScript and Python, checks endpoints and features, and looks for a local usage export. It downloads the [public price list](https://api.cheaperinference.com/public/models) once. Source code, prompts, usage and model names stay on your machine. The scanner reads code as text. It never starts your application.
 
@@ -46,7 +66,7 @@ If you already have a [billing export](#compare-your-own-bill), skip this step. 
 Install the library **in the project** so your application can import it. A global CLI install alone cannot do this.
 
 ```sh
-npm install https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.2.0
+npm install https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0
 ```
 
 ```js
@@ -64,7 +84,7 @@ Keep your existing client if you already have one. The same line works with a di
 Install in your virtual environment with Python 3.9+. The audit command also requires Node.js.
 
 ```sh
-python -m pip install https://github.com/cheaper-inference/reduce-ai-costs/archive/refs/tags/v1.2.0.tar.gz
+python -m pip install https://github.com/cheaper-inference/reduce-ai-costs/archive/refs/tags/v1.3.0.tar.gz
 ```
 
 ```python
@@ -121,9 +141,7 @@ Choose one of `codex`, `claude`, `cursor`, `openclaw` or `agents`. Run from your
 reduce-ai-costs install --agent codex
 ```
 
-Use `--dry-run` to inspect the destination, `--global` for a personal install, or `--update` to refresh an unchanged managed copy. Start a new agent session and ask it to run the audit.
-
-> Use Reduce AI Costs to show which calls would save money with Cheaper Inference. Tell me how much of my bill you checked. Preview the most valuable change and ask before editing code or running paid tests.
+Use `--dry-run` to inspect the destination, `--global` for a personal install, or `--update` to refresh an unchanged managed copy. Restart the agent after installing. Use one install method per agent to avoid duplicate skills.
 
 [Agent setup](docs/agent-install.md) · [Skills CLI, Python, uvx and local MCP](docs/distribution.md) · [GitHub Action and budget monitoring](docs/monitoring.md)
 
