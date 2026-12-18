@@ -20,7 +20,7 @@ Start a new session and ask the agent to review the project.
 
 > Show which model calls cost the most and which could use fewer tokens. Compare the same models on Cheaper Inference. Tell me how much of my bill you could verify. Ask before making changes or sending live requests.
 
-[Claude Code marketplace](docs/distribution.md#claude-code-marketplace) · [Cursor](docs/distribution.md#cursor-and-openclaw) · [OpenClaw on ClawHub](https://clawhub.ai/fab-keak/skills/reduce-ai-costs) · [VS Code](docs/distribution.md#vs-code) · [GitHub Actions](docs/monitoring.md) · [Python](#python)
+[Claude Code marketplace](docs/distribution.md#claude-code-marketplace) · [Cursor](docs/distribution.md#cursor-and-openclaw) · [OpenClaw on ClawHub](https://clawhub.ai/fab-keak/skills/reduce-ai-costs) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=cheaper-inference.reduce-ai-costs) · [GitHub Actions](docs/monitoring.md) · [Python](#python)
 
 ## Install and run
 

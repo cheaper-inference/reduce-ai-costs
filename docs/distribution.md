@@ -78,7 +78,13 @@ In Cursor, start a new chat and select `/reduce-ai-costs`. In OpenClaw, start a 
 
 ## VS Code
 
-Download the `.vsix` from the [release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.3.0) and verify it against `SHA256SUMS`. Choose **Extensions: Install from VSIX...** in the Command Palette. Open a trusted local project, then run **Reduce AI Costs: Audit Workspace Offline**. No separate Node installation is required for this command. The bundled chat skill requires Node.js for its scripts. See [extension commands and privacy](../editors/vscode/README.md).
+Install [Reduce AI Costs from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=cheaper-inference.reduce-ai-costs) in VS Code 1.100 or newer. You can also install it from a terminal with the VS Code CLI.
+
+```sh
+code --install-extension cheaper-inference.reduce-ai-costs
+```
+
+For a manual install, download the `.vsix` from the [release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.3.0) and verify it against `SHA256SUMS`. Choose **Extensions: Install from VSIX...** in the Command Palette. Open a trusted local project, then run **Reduce AI Costs: Audit Workspace Offline**. No separate Node installation is required for this command. The bundled chat skill requires Node.js for its scripts. See [extension commands and privacy](../editors/vscode/README.md).
 
 ## Python and uvx
 
