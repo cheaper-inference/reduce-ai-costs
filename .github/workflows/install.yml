@@ -1,0 +1,59 @@
+name: Check public installs
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Test the checkout and offline package
+        if: runner.os == 'Linux'
+        run: |
+          npm test
+          python -m unittest discover -s test -p 'test_tracking.py'
+      - name: Install the advertised GitHub release in an empty project
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          url="https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v$version"
+          mkdir 'sample app'
+          cd 'sample app'
+          npx --yes "$url" --demo --json > demo.json
+          node -e "if (require('./demo.json').totals.savings !== 3240) process.exit(1)"
+          npm install --global --prefix "$PWD/tools" --ignore-scripts --no-audit --no-fund "$url"
+          export PATH="$PWD/tools/bin:$PWD/tools:$PATH"
+          test "$(reduce-ai-costs --version)" = "$version"
+          reduce-ai-costs install --agent codex
+          node .agents/skills/reduce-ai-costs/scripts/audit.mjs --root ../examples/shop --scan-only
+          echo '{"name":"consumer","private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund "$url"
+          node --input-type=module -e "import {trackUsage} from 'reduce-ai-costs'; if (typeof trackUsage !== 'function') process.exit(1)"
+          python -m pip install "https://github.com/cheaper-inference/reduce-ai-costs/archive/refs/tags/v$version.tar.gz"
+          python -c 'from reduce_ai_costs import track_usage, main; assert callable(track_usage); raise SystemExit(main())' --demo --json > python-demo.json
+          node -e "if (require('./python-demo.json').totals.savings !== 3240) process.exit(1)"
