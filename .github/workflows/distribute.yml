@@ -63,3 +63,24 @@ jobs:
           npx --yes @anthropic-ai/claude-code@2.1.352 plugin marketplace add https://github.com/cheaper-inference/reduce-ai-costs.git
           npx --yes @anthropic-ai/claude-code@2.1.352 plugin install reduce-ai-costs@cheaper-inference-costs
           npx --yes @anthropic-ai/claude-code@2.1.352 plugin list
+      - name: Verify both PyPI uploads and install by name in a clean environment
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          curl -fsSL --retry 4 --retry-all-errors https://pypi.org/pypi/reduce-ai-costs/1.3.0/json -o metadata.json
+          for asset in reduce_ai_costs-1.3.0-py3-none-any.whl reduce_ai_costs-1.3.0.tar.gz; do
+            url="$(jq -er --arg filename "$asset" '.urls[] | select(.filename == $filename and (.yanked | not)) | .url' metadata.json)"
+            [[ "$url" == https://files.pythonhosted.org/* ]]
+            curl -fsS --retry 3 "$url" -o "$asset"
+            cmp "$RUNNER_TEMP/verify/$asset" "$asset"
+            sha256sum "$asset"
+          done
+          python -m venv .venv
+          source .venv/bin/activate
+          python -m pip install --index-url https://pypi.org/simple --no-cache-dir --disable-pip-version-check --report install.json reduce-ai-costs
+          jq -e '.install[0].download_info.archive_info.hashes.sha256 == "18cf2947c877ab497c032d7995716b2293dbe788e9094352ba660cd1e1586eee"' install.json
+          test "$(reduce-ai-costs --version)" = 1.3.0
+          python -c 'from reduce_ai_costs import track_usage; assert callable(track_usage)'
+          reduce-ai-costs --demo --json | jq -e '.totals.savings == 3240'
+          reduce-ai-costs install --agent codex
+          node .agents/skills/reduce-ai-costs/scripts/audit.mjs --root "$GITHUB_WORKSPACE/examples/shop" --scan-only --json | jq -e '.calls[0].model == "gpt-5.4-mini"'
