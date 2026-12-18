@@ -84,3 +84,31 @@ jobs:
           reduce-ai-costs --demo --json | jq -e '.totals.savings == 3240'
           reduce-ai-costs install --agent codex
           node .agents/skills/reduce-ai-costs/scripts/audit.mjs --root "$GITHUB_WORKSPACE/examples/shop" --scan-only --json | jq -e '.calls[0].model == "gpt-5.4-mini"'
+  public-catalogs:
+    if: github.repository == 'cheaper-inference/reduce-ai-costs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions: {}
+    steps:
+      - name: Check the public ClawHub skill, owner, version and moderation status
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL https://clawhub.ai/api/v1/skills/reduce-ai-costs -o skill.json
+          jq '{slug:.skill.slug, version:.latestVersion.version, owner:.owner.handle, verdict:.moderation.verdict, blocked:.moderation.isMalwareBlocked}' skill.json
+          jq -e '.skill.slug == "reduce-ai-costs" and .owner.handle == "fab-keak" and .latestVersion.version == "1.0.0" and .moderation.isMalwareBlocked != true' skill.json
+      - name: Compare the public Marketplace extension with the verified release
+        if: always()
+        run: |
+          set -euo pipefail
+          curl --retry 3 -fsSL https://github.com/cheaper-inference/reduce-ai-costs/releases/download/v1.3.0/Reduce-AI-Costs.vsix -o release.vsix
+          echo "cbb208ff75ab32cfd7737e5a4744d886a5aba651e20924dba630128d9a972c6a  release.vsix" | sha256sum -c -
+          curl --retry-all-errors --retry 6 --retry-delay 20 -fsSL https://marketplace.visualstudio.com/_apis/public/gallery/publishers/cheaper-inference/vsextensions/reduce-ai-costs/1.0.0/vspackage -o marketplace.vsix
+          python - <<'PY'
+          import zipfile
+          def payload(path):
+              with zipfile.ZipFile(path) as z:
+                  return {n:z.read(n) for n in z.namelist() if n.startswith("extension/") and not n.endswith("/")}
+          expected, actual = payload("release.vsix"), payload("marketplace.vsix")
+          assert "extension/extension.cjs" in expected and expected == actual
+          print("All", len(expected), "extension files match the GitHub release.")
+          PY
