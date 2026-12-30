@@ -8,6 +8,23 @@ Run these from the application's root with an installed CLI. A skill-only instal
 - **A model and monthly list spend**. Run `reduce-ai-costs estimate --model gpt-5.4-mini --spend 1000`. This skips the source scan. The range covers all possible mixes of ordinary input and output spend. It uses the lower and higher ratios of Cheaper Inference price to reference price. Exclude cache charges, negotiated rates, media and special pricing. This estimate cannot authorize a switch.
 - **A real bill or usage log**. Import [one export](imports.md) covering this application, or use [scoped reads](connect.md) or [local SQLite](sqlite.md). Prefer `current_usd` to list costs. For a project without exports, the [Node recorder](https://github.com/cheaper-inference/reduce-ai-costs/blob/main/docs/tracking-node.md) and [Python recorder](https://github.com/cheaper-inference/reduce-ai-costs/blob/main/docs/tracking-python.md) can collect token counts from normal traffic after explicit installation. A partial log gives sample costs only. Use `--days` for complete, representative days.
 
+## Separate routing from usage changes
+
+When present, the JSON audit's `plan.candidates` lists eligible file and model pairs. Its `plan.savings` estimates the difference if you move only those files. Compare that with `totals.savings` for all priced usage. An increase on one route can outweigh a saving on another. Inspect `plan.skipped` and `warnings` before interpreting an empty plan. Keep `priceOnly` opportunities and experiments in `insights` separate. A sample of repeated calls tells you how many tokens those calls used. It cannot establish how many you can eliminate safely.
+
+## Resolve ambiguous traffic
+
+A literal model and a dynamic call can both explain the same bill. Supply a project-relative `path` on each disjoint usage row or record one with `trackUsage(client, { path: "src/chat.ts" })` or `track_usage(client, path="src/chat.py")`. Use a path only when every request on that client belongs to that file. An explicit `--file` selects an already eligible patch and cannot establish usage attribution.
+
+When you know the deployed model, supply a nonsecret JSON file such as `{"LLM_MODEL":"gpt-5.4-mini","src/other.ts:42":"other-model-id"}`. Include only names or locations present in the project. Reuse the same file for the audit, preview and apply.
+
+```sh
+reduce-ai-costs --usage ai-usage.jsonl --model-map models.json --json
+reduce-ai-costs save --usage ai-usage.jsonl --model-map models.json
+```
+
+Mapping can distinguish an unrelated caller. Automatic patches still require a literal model and an eligible direct SDK client. Inspect shared clients, framework configurations and dynamic expressions manually.
+
 ## Review the patch
 
 ```sh
@@ -24,6 +41,6 @@ Review list prices against your contract, check regions and data requirements, a
 reduce-ai-costs save --usage ai-usage.jsonl --model gpt-5.4-mini --apply
 ```
 
-Use the exact ID from the preview. Add `--file src/chat.ts` when multiple files qualify for that model. Keep the original root, catalog, data source and period options. Applying requires a named source even when the audit found one automatically. Save any unrelated edits first. A control flag keeps traffic on the original provider by default. The command never sets keys, posts changes or deploys.
+Use the exact ID from the preview. Add `--file src/chat.ts` when multiple files qualify for that model. Keep the original root, catalog, data source, format, model map and period options. Applying requires a named source even when the audit found one automatically. Save any unrelated edits first. A control flag keeps traffic on the original provider by default. The command never sets keys, posts changes or deploys.
 
-Review the diff and test with mock requests. For an approved pilot, use a dedicated `CHEAPER_INFERENCE_API_KEY` and set `CHEAPER_INFERENCE_ENABLED=1` on one worker. This flag covers all patched clients in the process. Unset it and restart to restore the original route. Review [migration details](migrate.md), including how to open a draft PR with the separate migration command.
+Review the diff and test with mock requests. For an approved pilot, use a dedicated `CHEAPER_INFERENCE_API_KEY` and set `CHEAPER_INFERENCE_ENABLED=1` on one worker. This flag covers all patched clients in the process. Unset it and restart to restore the original route. Use [pilot verification](migrate.md#measure-the-pilot) to check actual results. The [migration guide](migrate.md) also describes draft PRs.

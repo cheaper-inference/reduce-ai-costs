@@ -1,162 +1,150 @@
 # Reduce AI Costs
 
-Find the OpenAI and Anthropic calls that would cost less through [Cheaper Inference](https://www.cheaperinference.com). Keep your models and SDKs. See the dollar difference and review a reversible code change before routing any traffic.
+Find which OpenAI and Anthropic calls would cost less on [Cheaper Inference](https://www.cheaperinference.com) while keeping the same models. Compare your bill, preview a change in one file, then measure the result.
 
-## Install the skill
+**[Try the calculator](https://cheaper-inference.github.io/reduce-ai-costs/)** · **[Explore an example report](https://cheaper-inference.github.io/reduce-ai-costs/#example)** · [Install the skill](#install-the-skill)
 
-Run this in the project you want to audit, then select your coding agent.
+## Which calls should you switch?
 
-```sh
-npx skills add cheaper-inference/reduce-ai-costs --skill reduce-ai-costs
-```
+Here’s a fictional monthly bill for two files using the same model. Checkout already gets a discount.
 
-For Claude Code 2.1.275 or newer, you can install the plugin directly instead.
+| File | Current bill | Cheaper Inference estimate | Recommendation |
+| --- | ---: | ---: | --- |
+| `support.py` | $3,000 | $2,100 | Switch and save $900 |
+| `checkout.py` | $6,000 | $7,560 | Keep the current provider |
 
-```text
-/plugin install reduce-ai-costs --marketplace cheaper-inference/reduce-ai-costs
-```
-
-Start a new session and ask the agent to review the project.
-
-> Show which model calls cost the most and which could use fewer tokens. Compare the same models on Cheaper Inference. Tell me how much of my bill you could verify. Ask before making changes or sending live requests.
-
-[Claude Code marketplace](docs/distribution.md#claude-code-marketplace) · [Cursor](docs/distribution.md#cursor-and-openclaw) · [OpenClaw on ClawHub](https://clawhub.ai/fab-keak/skills/reduce-ai-costs) · [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=cheaper-inference.reduce-ai-costs) · [GitHub Actions](docs/monitoring.md) · [Python](#python)
+**Switching support alone saves $900 a month.** The bill drops from $9,000 to $8,100. Switching both would cost $660 more than today. [Toggle the two files yourself.](https://cheaper-inference.github.io/reduce-ai-costs/#example)
 
 ## Install and run
 
-Run these commands in your application directory with [Node.js](https://nodejs.org/) 18.3+ and npm. We recommend Node.js 24. The audit is free and requires no account or API key.
+Run a one-time audit from your project with Node.js 18.3+ and npm. No account or API key required.
 
 ```sh
-npm install -g https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0
-reduce-ai-costs
+npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0
 ```
 
-Prefer a one-time check? Run `npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0` in your project. Both commands install directly from the [GitHub release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.3.0).
+The audit reads source as text, checks for a local usage export and downloads the [public price list](https://api.cheaperinference.com/public/models) once. Your code, usage and model names stay local. The audit never runs your app or sends inference requests.
 
-The first run finds SDKs and model calls in JavaScript, TypeScript and Python, checks endpoints and features, and looks for a local usage export. It downloads the [public price list](https://api.cheaperinference.com/public/models) once. Source code, prompts, usage and model names stay on your machine. The scanner reads code as text. It never starts your application.
+For repeat use, [install the CLI](docs/distribution.md#install-a-pinned-release) with npm or [Python](#python).
 
-| Your starting point | Next command |
+```sh
+npm install -g https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0
+```
+
+| What you have | What to run |
 | --- | --- |
-| Just the code | `reduce-ai-costs` shows unit rates, potential savings per $1,000 at list prices and places to cut token waste. |
-| A model and monthly list spend | `reduce-ai-costs estimate --model gpt-5.4-mini --spend 1000` shows a range for different input and output mixes. |
-| A billing export | `reduce-ai-costs --usage usage.csv --html ai-costs.html` creates a local report with a switch for each route. |
-| An app with no usage export | [Record actual token counts](#measure-your-own-traffic) with your existing SDK. |
-| A coding agent | `reduce-ai-costs install --agent codex` installs the [agent skill](#install-in-a-coding-agent) for this project. |
-| A usage log and a codebase | `reduce-ai-costs save --usage ai-usage.jsonl` previews only eligible changes with estimated savings. |
+| Just the code | `reduce-ai-costs` finds model calls and shows unit prices. |
+| One model and monthly list spend | `reduce-ai-costs estimate --model gpt-5.4-mini --spend 1000` estimates a range. |
+| A billing export | `reduce-ai-costs --usage usage.csv --html ai-costs.html` saves a local report by route. |
+| A project with no export | [Record token counts](#measure-your-own-traffic) with your existing SDK. |
+| Code and a usage log | `reduce-ai-costs save --usage ai-usage.jsonl` previews eligible changes. |
 
-Try `reduce-ai-costs --demo` for a complete offline example. These numbers use [fictional usage and pricing](examples/shop).
+Run `reduce-ai-costs --demo` for a separate [offline example](examples/shop). Use `--scan-only` for offline discovery or `--catalog FILE` to supply prices locally.
 
-> **You could save $3,240/month**
->
-> Reported token cost **$10,800/month**  
-> Cheaper Inference estimate **$7,560/month**  
-> Estimated savings **30%**  
-> Compared **$10,800 of $10,800** in reported costs
->
-> ✓ Same model ID  
-> ✓ Streaming and tool calling listed in the catalog  
-> ✓ Keep the OpenAI SDK and change the base URL and key
+## Compare your own bill
+
+Use one project and period. Include discounts in `current_usd`, the actual token charge for a row. When that field is absent, the comparison can use reference list prices. Keep ordinary input, cached reads and cache writes separate.
+
+- [CSV, JSON and JSONL](skills/reduce-ai-costs/references/imports.md) support OpenAI, Anthropic, OpenRouter, Langfuse and OmniRoute. When formats overlap, confirm the source. For an OpenAI bill with ambiguous `cost_usd` columns, use `--usage usage.csv --format openai`.
+- [Normalized usage](skills/reduce-ai-costs/references/usage.md) can include a project-relative `path` and endpoint to separate callers of the same model. Use `--usage-template` to start. Aggregate model totals default to one month.
+- [Scoped provider reads](skills/reduce-ai-costs/references/connect.md) require separate credentials. [Local SQLite](skills/reduce-ai-costs/references/sqlite.md) requires Node.js 22.13+.
+
+The report shows how much known spend it could compare and which requests it excluded. The scanner recognizes common JS, TS and Python SDK patterns, including selected Vercel AI SDK, LangChain and shared-client calls. Use `--model-map FILE` for dynamic IDs. A price comparison alone cannot establish which file to edit or whether a model will work in production.
+
+For long prompts, retries, duplicate calls and agent loops, the audit shows sample evidence and experiments where possible. These can overlap. Keep them separate from routing savings.
+
+**Sharing a report?** Local HTML can include file paths. `--share-html summary.html` removes model names and code locations. The calculator can also download a text summary. Both still show costs.
+
+## Preview and apply a switch
+
+```sh
+reduce-ai-costs save --usage ai-usage.jsonl
+```
+
+Review the diff and skipped files. Only supported, clearly attributed direct SDK clients with lower estimated costs qualify. Reuse the preview’s usage, format, period and model map options when applying a change. Replace the example model and path with your selection.
+
+```sh
+reduce-ai-costs save --usage ai-usage.jsonl --model gpt-5.4-mini --file support.py --apply
+git diff
+```
+
+**The original provider stays active by default.** Test the change and check model quality, tools, caching, privacy and pricing. To run an approved pilot, set a separate `CHEAPER_INFERENCE_API_KEY` and `CHEAPER_INFERENCE_ENABLED=1` on one test worker and restart it. This enables all patched clients in that process. Unset the flag and restart to roll back.
+
+[How eligibility works](skills/reduce-ai-costs/references/save.md) · [Manual migration and draft PRs](skills/reduce-ai-costs/references/migrate.md)
+
+## Test a model before funding an account
+
+Where available, the audit also links to an optional $1 benchmark credit for eligible accounts. After browser approval, three fixed prompts test chat, streaming and tool calls. Paid use requires separate approval. [Check trial availability](https://api.cheaperinference.com/public/agent-benchmark) or [use a coding agent](skills/reduce-ai-costs/references/next-steps.md#try-the-model-with-benchmark-credits).
+
+Local cost replay is free. The separate [paid synthetic benchmark](skills/reduce-ai-costs/references/benchmark.md) only sends requests with `--live`.
 
 ## Measure your own traffic
 
-If you already have a [billing export](#compare-your-own-bill), skip this step. Otherwise, add the recorder to your server. Add `ai-usage.jsonl` to your app's `.gitignore` and run the app normally in a private, writable directory.
+If you have no export, add a local recorder to your server. Keep `ai-usage*.jsonl` out of version control. The default recorder stores provider, endpoint, model ID and token counts. Your usual calls still incur charges. The recorder makes no extra requests.
 
 ### Node.js and TypeScript
 
-Install the library **in the project** so your application can import it. A global CLI install alone cannot do this.
+Install the library in your app so it can import the recorder.
 
 ```sh
-npm install https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0
+npm install https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0
 ```
 
 ```js
-import OpenAI from 'openai';
 import { trackUsage } from 'reduce-ai-costs';
 
-const client = new OpenAI();
-trackUsage(client);
+trackUsage(client); // Your existing OpenAI or Anthropic client
 ```
 
-Keep your existing client if you already have one. The same line works with a direct Anthropic client. For a project-only install, prefix CLI commands with `npx`. See [Node.js coverage, streams and counters](docs/tracking-node.md).
+See [Node.js coverage, streams and counters](docs/tracking-node.md). With a project-only install, prefix CLI commands with `npx`.
 
 ### Python
 
-Install [Reduce AI Costs from PyPI](https://pypi.org/project/reduce-ai-costs/) in a Python 3.9+ virtual environment. The audit command also requires Node.js 18.3+.
+Use [PyPI](https://pypi.org/project/reduce-ai-costs/) in a Python 3.9+ virtual environment. The CLI also requires Node.js 18.3+.
 
 ```sh
 python -m pip install reduce-ai-costs
 ```
 
 ```python
-from openai import OpenAI
 from reduce_ai_costs import track_usage
 
-client = OpenAI()
-track_usage(client)
+track_usage(client)  # Your existing OpenAI or Anthropic client
 ```
 
-The [Python recorder](docs/tracking-python.md) supports direct, non-streaming OpenAI and Anthropic calls, synchronous or asynchronous. Use WSL or an export on Windows.
+The [Python recorder](docs/tracking-python.md) supports synchronous and asynchronous non-streaming calls. Use WSL or an export on Windows.
 
-### Read the results
+Run `reduce-ai-costs --usage ai-usage.jsonl` to price the sample. For seven complete days, adding `--days 7` to the **audit** projects to 30 days. Check coverage against provider totals first.
 
-Both recorders store only provider, endpoint, model ID and token counts. They skip custom endpoints and unsupported calls. Your normal API usage still costs money. The recorder makes no extra inference requests.
+## Verify the pilot
+
+Opt in to recording outcomes and latency on both workers with [Node.js](docs/tracking-node.md#record-a-pilot) (`{ verify: true }`) or [Python](docs/tracking-python.md#record-a-pilot) (`verify=True`). Start fresh logs and run comparable workloads. When each file covers seven complete days, run the following in the directory with `ai-usage-before.jsonl` and `ai-usage-after.jsonl`.
 
 ```sh
-reduce-ai-costs --usage ai-usage.jsonl
-reduce-ai-costs save --usage ai-usage.jsonl
+reduce-ai-costs verify --days 7
 ```
 
-A partial log gives sample costs. If the file contains **exactly seven complete days**, add `--days 7` to project the sample to 30 days. This option scales the entire file. It does not filter dates. Check coverage against provider totals before relying on a projection.
+Verification compares cost per successful request, failures, tokens and latency on matched routes. It reads the whole sample without date filtering or projection. Provide charges for every request, including failures, to compare actual bills. Token-only estimates use catalog prices. Incomplete billing or unpriced failures can prevent a comparison. [Try a worked example offline.](skills/reduce-ai-costs/references/verify.md)
 
-## Test a model before funding an account
+## Catch cost increases in pull requests
 
-If the live catalog flags a trial for a model that could save you money, the audit includes a browser link. Eligible users can approve $1 in benchmark credit for one hour. Three fixed prompts test chat, streaming and tool calls. You see the measured cost and latency without a deposit, card or API key to copy. Ongoing spending requires a separate approval and monthly budget.
+The [GitHub Action](docs/monitoring.md#pull-request-workflow) flags higher provider list costs on matched routes. Use `fail-on-increase: 'true'` to fail the check on increases or inconclusive comparisons. Supply trusted usage totals to compare at your own traffic volume.
 
-The audit never starts inference. The hosted MCP tool `start_free_benchmark` returns a browser approval link when available. Ask your agent to [check availability](https://api.cheaperinference.com/public/agent-benchmark) and [run the trial after approval](skills/reduce-ai-costs/references/next-steps.md#try-the-model-with-benchmark-credits). The local token replay works even when the live trial is unavailable.
-
-## Preview and apply a switch
-
-`save` ranks eligible files by estimated savings and shows the proposed diff. It skips unmatched, ambiguous, unsupported and more expensive routes. It makes no live calls and changes nothing by default.
-
-If you decide to apply one preview, use its exact model ID and the same usage and period options.
+## Install the skill
 
 ```sh
-reduce-ai-costs save --usage ai-usage.jsonl --model gpt-5.4-mini --apply
-git diff
+npx skills add cheaper-inference/reduce-ai-costs --skill reduce-ai-costs
 ```
 
-Add `--file src/chat.ts` if multiple files qualify. The original provider stays active. Test the code and check pricing, latency, tools, privacy and quality before enabling a pilot.
+Select your agent, restart it and ask for a review.
 
-1. Set a separate `CHEAPER_INFERENCE_API_KEY` in one test worker's secret manager.
-2. Set `CHEAPER_INFERENCE_ENABLED=1` on that worker and restart it. All patched clients in the process use the new route.
-3. To roll back, unset `CHEAPER_INFERENCE_ENABLED` and restart.
-
-See [how eligibility works](skills/reduce-ai-costs/references/save.md) and [manual migration and draft PRs](skills/reduce-ai-costs/references/migrate.md). For paid testing, `reduce-ai-costs benchmark --help` explains the [optional synthetic benchmark](skills/reduce-ai-costs/references/benchmark.md). Only `--live` sends inference requests. [Local cost replay](skills/reduce-ai-costs/references/next-steps.md) is free.
+> Compare my bill with Cheaper Inference. Show which files to switch, which to leave alone and how much spend you could verify. Ask before editing code or sending live requests.
 
 ## Install in a coding agent
 
-Choose one of `codex`, `claude`, `cursor`, `openclaw` or `agents`. Run from your project or agent workspace.
+With the CLI installed, use `reduce-ai-costs install --agent codex` or choose `claude`, `cursor`, `openclaw` or `agents`. Use one install method per agent. See [agent setup](docs/agent-install.md) for project and global installs.
 
-```sh
-reduce-ai-costs install --agent codex
-```
-
-Use `--dry-run` to inspect the destination, `--global` for a personal install, or `--update` to refresh an unchanged managed copy. Restart the agent after installing. Use one install method per agent to avoid duplicate skills.
-
-[Agent setup](docs/agent-install.md) · [Skills CLI, Python, uvx and local MCP](docs/distribution.md) · [GitHub Action and budget monitoring](docs/monitoring.md)
-
-## Compare your own bill
-
-Use one project and one period. Keep billing data out of version control. The tool prefers the actual token charge in `current_usd` when present. Otherwise it uses reference list prices. Include discounts in your reported cost. Keep ordinary input, cached reads and cache writes separate.
-
-- [CSV, JSON and JSONL imports](skills/reduce-ai-costs/references/imports.md) cover OpenAI, Anthropic, OpenRouter, Langfuse and OmniRoute. Pass `--usage FILE` if multiple exports are present.
-- [Scoped provider reads](skills/reduce-ai-costs/references/connect.md) use `--connect PROVIDER --scope ID --days N`. They require separate credentials for that service.
-- [Local SQLite](skills/reduce-ai-costs/references/sqlite.md) uses `--sqlite FILE --table NAME` on Node.js 22.13+.
-- [Normalized usage](skills/reduce-ai-costs/references/usage.md) supports per-route attribution. Use `--usage-template` to generate a starting file. Aggregate model totals default to one month.
-
-The report shows the compared share of known spend and excluded requests. Price-only comparisons have no verified code match. Catalog entries cannot establish runtime compatibility. Availability, fallback, caching, context limits, geography and special pricing can change the final bill. Suggested experiments for retries, agent loops, long prompts and batching stay outside the savings estimate.
-
-Use `--scan-only` for an offline inventory, `--catalog FILE` for an offline comparison, `--model-map FILE` for dynamic model IDs and `--no-discover` to skip automatic billing imports. Run `reduce-ai-costs --help` for more options. Local HTML reports include costs and source paths. `--share-html FILE` removes names and code locations but still includes costs.
+[Claude Code marketplace](docs/distribution.md#claude-code-marketplace) · [Cursor](docs/distribution.md#cursor-and-openclaw) · [OpenClaw on ClawHub](https://clawhub.ai/fab-keak/skills/reduce-ai-costs) · [VS Code](https://marketplace.visualstudio.com/items?itemName=cheaper-inference.reduce-ai-costs) · [Local MCP](docs/distribution.md)
 
 ## Develop locally
 

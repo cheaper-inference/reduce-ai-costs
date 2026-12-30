@@ -125,3 +125,44 @@ test('replays disjoint requests locally, checks context per request and reports 
   assert.throws(() => run(r, { ...r, current_usd: 1 }));
   assert.throws(() => run({ ...r, prompt: 'a prompt' }));
 });
+
+test('unresolved and unconfirmed routes keep estimates price-only unless usage disambiguates them', () => {
+  const routed = { ...usage, endpoint: 'chat', provider: 'openai' };
+  for (const other of [{ model: null }, { model: 'different', modelSource: 'default' },
+    { model: null, provider: 'unknown' }, { model: 'example', endpoint: 'unknown' }]) {
+    const calls = [call, { ...call, ...other, path: 'other.js' }];
+    const first = audit({ calls, rows: [routed] });
+    assert.equal(first.rows[0].attribution, 'ambiguous');
+    assert.equal(first.rows[0].priceOnly, true);
+    assert.deepEqual(first.rows[0].calls, []);
+    assert.equal(first.totals.savings, 3240);
+    const scoped = audit({ calls, rows: [{ ...routed, path: call.path }] });
+    assert.equal(scoped.rows[0].priceOnly, false);
+    assert.equal(scoped.rows[0].calls[0].path, call.path);
+  }
+  const unrelated = { ...call, model: null, endpoint: 'messages', provider: 'anthropic', path: 'other.py' };
+  assert.equal(audit({ calls: [call, unrelated], rows: [routed] }).rows[0].priceOnly, false);
+});
+
+test('runtime framework endpoints permit only model pricing and preserve feature and endpoint exclusions', () => {
+  for (const sdk of ['@ai-sdk/openai', 'langchain_openai', '@langchain/openai']) {
+    const c = { ...call, sdk, endpoint: 'unknown' };
+    const result = audit({ calls: [c] });
+    assert.equal(result.rows[0].priceOnly, true);
+    assert.equal(result.rows[0].calls[0].keepSdk, false);
+    assert.equal(result.totals.savings, 3240);
+    assert.equal(audit({ calls: [c], rows: [{ ...usage, endpoint: 'chat' }] }).totals.savings, 3240);
+    assert.equal(audit({ calls: [c], rows: [{ ...usage, endpoint: 'responses' }] }).totals, null);
+    assert.equal(audit({ calls: [{ ...c, features: ['hosted_tools'] }] }).totals, null);
+    assert.equal(audit({ calls: [{ ...c, customBase: true }] }).totals, null);
+  }
+});
+
+test('explicit bill locations stay on price-only rows without inventing a source match', () => {
+  const { rows } = audit({ calls: [], rows: [{ ...usage, path: 'src/checkout.ts', line: 19 }] });
+  assert.equal(rows[0].priceOnly, true);
+  assert.equal(rows[0].usagePath, 'src/checkout.ts');
+  assert.equal(rows[0].usageLine, 19);
+  assert.deepEqual(rows[0].calls, []);
+  assert.ok(!('usagePath' in audit().rows[0]));
+});

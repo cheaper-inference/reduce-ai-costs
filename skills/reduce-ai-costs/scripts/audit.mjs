@@ -25,6 +25,7 @@ const help = `Reduce AI Costs   |   local audit, one anonymous catalog GET
   --connect PROVIDER --scope ID   Read scoped usage with --days from OpenAI, Anthropic, OpenRouter or Langfuse
   benchmark --help                Plan a capped live test (no inference until --live)
   migrate --help                  Preview a reversible patch (no edits until --apply)
+  verify --days N                 Compare control and pilot logs, see verify --help
   monitor --help                  Check for cost regressions
 Use disjoint token counts. See skills/reduce-ai-costs/references/usage.md.`;
 
@@ -103,6 +104,10 @@ async function readCatalog(path) {
 
 async function main() {
   const argv = process.argv.slice(2);
+  if (argv[0] === 'verify') {
+    const { verify } = await import('./verify.mjs');
+    return verify(argv.slice(1), input, readCatalog);
+  }
   if (argv[0] === 'estimate') {
     const { estimate } = await import('./estimate.mjs');
     return estimate(argv.slice(1), readCatalog);
@@ -114,7 +119,7 @@ async function main() {
     options[k] = { type: 'string' };
   for (const k of ['scan-only','usage-template','json','no-discover','help']) options[k] = { type: 'boolean' };
   if (saving) {
-    for (const key of ['scan-only', 'usage-template', 'html', 'share-html', 'model-map']) delete options[key];
+    for (const key of ['scan-only', 'usage-template', 'html', 'share-html']) delete options[key];
     options.model = { type: 'string' };
     options.file = { type: 'string' };
     options.apply = { type: 'boolean' };
@@ -131,15 +136,15 @@ async function main() {
   if (args.html && args['share-html']) throw new Error('Choose --html or --share-html.');
   if ([args.usage, args.catalog, args['model-map']].filter(x => x === '-').length > 1)
     throw new Error('Only one input can come from stdin.');
-  const inventory = await scan(args.root, args['model-map'] ? await load(args['model-map']) : {});
+  const modelMap = args['model-map'] ? await load(args['model-map']) : {};
+  const inventory = await scan(args.root, modelMap);
   if (args['usage-template']) {
     const ids = new Set(inventory.calls.filter(c => c.model && c.provider !== 'cheaper-inference').map(c => c.model));
     if (!ids.size) throw new Error('No model IDs found. Supply --model-map for dynamic models.');
     return console.log(JSON.stringify({models: [...ids].map(model => ({ model, input: null, output: null }))}, null, 2));
   }
   const usage = args['scan-only'] ? undefined : await usageFor(args, inventory.warnings);
-  const suggestions = insights(inventory, usage);
-  let result = { ...inventory, insights: suggestions, source: null };
+  let result = { ...inventory, source: null };
   if (!args['scan-only']) {
     let prices;
     try {
@@ -149,9 +154,26 @@ async function main() {
       process.exitCode = 2;
     }
     if (!process.exitCode) {
-      result = { ...compare(inventory, prices.catalog, usage), insights: suggestions, source: prices.source };
+      result = { ...compare(inventory, prices.catalog, usage), source: prices.source };
+      result.insights = insights(inventory, usage, result.rows);
       result.benchmark = benchmarkOffer(prices.headers, prices.catalog, result.rows);
-      if (save) return save.runSave(args, result, prices.catalog, usage, inventory.calls);
+      if (save) return save.runSave(args, result, prices.catalog, usage, inventory.calls, modelMap);
+      if (usage && result.rows.some(r => !r.priceOnly && r.savings > 0)) {
+        // Share the read-only planner with save. Do not serialize source or diffs.
+        let plan = { candidates: [], skipped: [] };
+        try {
+          const { savingsPlan } = await import('./save.mjs');
+          plan = await savingsPlan(args, result, prices.catalog, usage, inventory.calls, modelMap);
+        } catch {
+          result.warnings.push('Could not establish patch eligibility. Resolve scan warnings and run save again.');
+        }
+        const candidates = plan.candidates.map(({ path, model, savings }) => ({ path, model, savings }));
+        const eligible = new Set(candidates.map(c => c.path));
+        result.plan = { candidates, savings: candidates.reduce((sum, c) => sum + c.savings, 0),
+          skipped: plan.skipped.map(({ path, reason }) => ({ path, reason })) };
+        for (const r of result.rows)
+          r.patchable = r.savings > 0 && r.calls.length > 0 && r.calls.every(c => eligible.has(c.path));
+      }
       if (process.env.REDUCE_AI_COSTS_DEMO === '1') {
         result.source += ' (illustrative demo only)';
         result.warnings.push('Illustrative rates and usage only.');
@@ -164,6 +186,7 @@ async function main() {
       }
     }
   }
+  result.insights ??= insights(inventory, usage);
   console.log(args.json ? JSON.stringify(result, null, 2) : render(result));
 }
 

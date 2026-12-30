@@ -149,14 +149,14 @@ async function langfuseUsage(days, scope) {
           typeof row.usageDetails !== 'object' || Array.isArray(row.usageDetails) ||
           ['model', 'modelParameters', 'metadata', 'input', 'output', 'prompt'].some(k => k in row)) invalid();
       seen.add(row.id);
-      // Langfuse's inferred costDetails are not an invoice. Keep only
-      // disjoint token buckets and discard trace IDs and other metadata.
-      results.push({ model, usageDetails: row.usageDetails });
+      // Keep each generation separate for failure, context and pricing checks.
+      // Discard trace IDs, free-form metadata and inferred dashboard costs.
+      results.push({ model, usageDetails: row.usageDetails, ...(row.level === 'ERROR' && { success: false }) });
     }
     const cursor = page.meta.cursor;
     if (cursor == null) {
       if (!results.length) throw new Error('No model usage for this scope and period.');
-      return normalizeUsage(JSON.stringify({ results }), { format: 'langfuse', days });
+      return normalizeUsage(JSON.stringify({ observations: results }), { format: 'langfuse', days });
     }
     if (!cursor || typeof cursor !== 'string' || cursor.length > 2048 || cursors.has(cursor)) invalid();
     cursors.add(cursor);

@@ -214,3 +214,57 @@ test('mixed and nonliteral tool lists are not verified inline function tools', a
     ['dynamic_tools','tools'], ['dynamic_tools','tools'], ['hosted_tools','tools'], ['tools'],
   ]);
 });
+
+test('recognizes explicit and runtime-selected LangChain and AI SDK calls without guessing custom hosts', async t => {
+  const dir = await project(t, {
+    'ai.ts': `import { openai as llm } from '@ai-sdk/openai';
+import { generateText } from 'ai';
+generateText({model: llm("gpt")});
+generateText({model: llm.responses(process.env.MODEL)});
+`,
+    'chain.py': `from langchain_openai import ChatOpenAI
+from langchain_anthropic import ChatAnthropic
+direct = ChatOpenAI(model="gpt", use_responses_api=True)
+direct.invoke("private input")
+other = ChatAnthropic(model_name="claude")
+await other.astream(messages)
+custom = ChatOpenAI(model="gpt", base_url="https://private.invalid")
+custom.invoke(prompt)
+`,
+    'lang.ts': `import { ChatOpenAI } from '@langchain/openai';
+const chat = new ChatOpenAI({modelName:"gpt"});
+await chat.invoke(messages);
+await chat.stream(messages, options);
+`,
+  });
+  const { calls } = await scan(dir, { MODEL: 'mapped' });
+  assert.deepEqual(calls.map(c => [c.sdk, c.provider, c.endpoint, c.model, c.features]), [
+    ['@ai-sdk/openai', 'openai', 'unknown', 'gpt', []],
+    ['@ai-sdk/openai', 'openai', 'responses', 'mapped', []],
+    ['langchain_openai', 'openai', 'responses', 'gpt', []],
+    ['langchain_anthropic', 'anthropic', 'messages', 'claude', ['streaming']],
+    ['langchain_openai', 'unknown', 'unknown', 'gpt', []],
+    ['@langchain/openai', 'openai', 'unknown', 'gpt', []],
+    ['@langchain/openai', 'openai', 'unknown', 'gpt', ['dynamic_options', 'streaming']],
+  ]);
+  assert.doesNotMatch(JSON.stringify(calls), /private/);
+});
+
+test('resolves only simple one-hop project imports of a direct SDK client', async t => {
+  const dir = await project(t, {
+    'a.py': 'from lib import client as remote\nremote.responses.create(model="gpt")',
+    'lib.py': 'from openai import OpenAI\nclient = OpenAI()',
+    'b.ts': 'import { client as remote } from "./shared";\nremote.responses.create({model:"gpt"});',
+    'shared.ts': 'import OpenAI from "openai";\nexport const client = new OpenAI();',
+    'c.ts': 'import { remote } from "./custom";\nremote.responses.create({model:"gpt"});',
+    'custom.ts': 'import OpenAI from "openai";\nexport const remote = new OpenAI({baseURL:someHost});',
+    'dual-use.ts': 'import { client } from "./dual";\nclient.responses.create({model:"gpt"});',
+    'dual.ts': 'import OpenAI from "openai";\nexport const client = new OpenAI();',
+    'dual.js': 'export const client = other;',
+    'e.ts': 'import { client } from "./shared";\nfunction run(client) { return client.responses.create({model:"gpt"}); }',
+  });
+  assert.deepEqual((await scan(dir)).calls.map(c => [c.path, c.provider, !!c.shared]), [
+    ['a.py', 'openai', true], ['b.ts', 'openai', true], ['c.ts', 'unknown', false],
+    ['dual-use.ts', 'unknown', false], ['e.ts', 'unknown', false],
+  ]);
+});

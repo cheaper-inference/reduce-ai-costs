@@ -103,7 +103,7 @@ test('Langfuse generation observations use disjoint buckets and avoid inferred s
 test('OmniRoute call logs exclude dashboard cost and non-billable details', () => {
   const logs = [{ provider: 'openai', model: 'test', promptTokens: 30, completionTokens: 7, cachedTokens: 10,
     totalTokens: 37, costUsd: 0.3, latencyMs: 90, status: 'success', apiKeyId: 'private', metadata: { prompt: 'private' } }];
-  assert.deepEqual(read({ logs }).requests[0], { model: 'test', provider: 'openai', input: 20, output: 7,
+  assert.deepEqual(read({ logs }, { format: 'omniroute' }).requests[0], { model: 'test', provider: 'openai', input: 20, output: 7,
     cache_read: 10, latency_ms: 90, success: true });
   const row = { provider: 'unknown', model: 'test', tokens: { prompt_tokens: 40, completion_tokens: 3, cached_tokens: 30 },
     endpoint: '/v1/chat/completions', duration_ms: 320, status_code: 503 };
@@ -159,7 +159,7 @@ test('OmniRoute native call logs keep zero-token failures isolated and ignore ca
     'example,openai,30,12,4,5,8,200,100,20\nexample,openai,0,0,0,0,0,503,20,0';
   assert.deepEqual(read(logs).requests, [
     { model: 'example', input: 21, output: 12, cache_read: 4, cache_write: 5, latency_ms: 100, success: true, provider: 'openai' },
-    { model: 'example', input: 0, output: 0, latency_ms: 20, success: false, provider: 'openai' },
+    { model: 'example', input: 0, output: 0, cache_read: 0, latency_ms: 20, success: false, provider: 'openai' },
   ]);
   const model = { model: 'example', inputTokens: 20, cachedInputTokens: 17, outputTokens: 11, cachedInputTokensComplete: true };
   const dashboard = { summary: model, models: [model], providers: [model] };
@@ -191,4 +191,33 @@ test('OpenRouter native request includes costs once and rejects impossible reaso
   assert.deepEqual(read(row).requests[0], { model: 'anthropic/test', provider: 'openrouter', endpoint: 'chat',
     input: 25, cache_read: 25, cache_write: 50, output: 10, current_usd: .04 });
   assert.throws(() => read({ ...row, usage: { ...usage, completion_tokens: 3 } }), /Reasoning/);
+});
+
+test('generic prompt_tokens with cost_usd cannot silently switch from billed spend to list', () => {
+  const csv = 'provider,model,prompt_tokens,completion_tokens,request_count,cost_usd\n' +
+    'openai,gpt-5.4-mini,4800000000,1600000000,10000000,6000';
+  const audit = usage => compare({ files: 0, calls: [], sdks: [], warnings: [] }, { models: [{
+    id: 'gpt-5.4-mini', model_type: 'text', reference_input_per_million: .75, reference_output_per_million: 4.5,
+    input_per_million: .525, output_per_million: 3.15,
+  }] }, usage);
+  const ambiguous = audit(read(csv));
+  assert.equal(ambiguous.totals, null);
+  assert.match(ambiguous.rows[0].issues.join(' '), /cost_usd.*--format.*current_usd/);
+  assert.equal(audit(read(csv, { format: 'openai' })).totals.savings, -1560);
+  assert.equal(audit(read(csv, { format: 'omniroute' })).totals.savings, 3240);
+  for (const key of ['current_usd', 'billed_usd', 'token_cost_usd']) {
+    const clean = read(csv.replace('cost_usd', 'cost_usd,' + key) + ',4000');
+    assert.equal(audit(clean).totals.current, 4000);
+  }
+  const log = { provider: 'openai', model: 'a', promptTokens: 100, completionTokens: 10, latencyMs: 18, costUsd: 0 };
+  assert.match(read({ logs: [log] }).requests[0].unsupported, /Ambiguous/);
+  assert.equal(read({ ...log, comboId: 'omni' }).requests[0].current_usd, undefined);
+  assert.equal(read({ ...log, comboId: 'omni' }).requests[0].unsupported, undefined);
+});
+
+test('zero cache reads are evidence, missing reads stay unknown', () => {
+  const usage = { input_tokens: 4096, output_tokens: 10 };
+  const records = [{ ...usage, input_tokens_details: { cached_tokens: 0 } }, usage, { input: 4096, output: 10, cache_read: 0 }];
+  const rows = read(records.map(usage => JSON.stringify({ provider: 'openai', model: 'sample', usage })).join('\n'));
+  assert.deepEqual(rows.requests.map(row => row.cache_read), [0, undefined, 0]);
 });

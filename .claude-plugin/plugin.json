@@ -1,7 +1,7 @@
 {
   "name": "reduce-ai-costs",
   "displayName": "Reduce AI Costs",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Find costly LLM calls in your code, compare token bills with Cheaper Inference prices and preview a reversible switch.",
   "author": { "name": "Cheaper Inference", "url": "https://www.cheaperinference.com" },
   "homepage": "https://github.com/cheaper-inference/reduce-ai-costs",

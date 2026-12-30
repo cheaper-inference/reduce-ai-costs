@@ -18,6 +18,12 @@ Use UTF-8 CSV with a header, a JSON array or object, or JSONL with one complete 
 
 Use `--format` when different providers use the same field names. The default is `auto`. A format hint selects accounting rules and cannot recover missing columns.
 
+If a row has `provider`, `prompt_tokens` and `cost_usd`, the amount could be a provider charge or a router estimate. When the format is ambiguous, the audit excludes the row and shows a warning. Check the source first.
+
+- For a direct OpenAI bill, run `reduce-ai-costs --usage usage.csv --format openai` to use the reported token charge.
+- For an OmniRoute log, run `reduce-ai-costs --usage usage.csv --format omniroute` to ignore dashboard estimates.
+- For a verified charge in either format, supply `current_usd`, `billed_usd` or `token_cost_usd` for every row of that route. Keep the token buckets consistent with the format.
+
 | Format | Supported records | Token accounting |
 | --- | --- | --- |
 | `openai` | Organization completions usage CSV or JSON grouped by model, including `data[].results[]`. Native Chat Completions and Responses with `model` and `usage`. Identified embeddings can omit output. | Subtract cached reads and cache writes from `input_tokens` or `prompt_tokens`. Reconcile `input_uncached_tokens` if present. Accept `input_cached_tokens`, nested token details and `input_cache_write_tokens`. Keep `output_tokens` or `completion_tokens` inclusive of reasoning. |
@@ -38,10 +44,16 @@ A native request can include a recognized endpoint, provider, relative source `p
 ## Check the result
 
 - Match the imported period and totals to the source. Collapse streaming updates into one final usage record per request. Combine paginated results first. Keep requests and aggregates in separate files, and never combine a summary with its underlying rows.
-- Check whether the source counted cache hits inside input. For example, an inclusive input of 100 with 35 cache hits maps to 65 ordinary input and 35 cached input. An Anthropic record with 100 uncached input and 35 cache hits represents 135 input tokens. Missing cache columns do not establish that caching was absent.
+- Check whether the source counted cache hits inside input. For example, an inclusive input of 100 with 35 cache hits maps to 65 ordinary input and 35 cached input. An Anthropic record with 100 uncached input and 35 cache hits represents 135 input tokens. Missing cache columns do not establish that caching was absent. Preserve explicit zeros so the audit can identify long requests with zero recorded cache reads.
 - Use `current_usd`, `billed_usd` or `token_cost_usd` for verified spend in the same period. For ordinary provider billing CSV, `cost_usd`, `total_cost_usd` and `amount_usd` are accepted. Supply a consistent cost basis within each route. Review subscription, reseller or free traffic before relying on a list-price comparison.
 - Check batch, special service tiers, regional rates, long context, extended cache retention, paid tools, media and failed requests. The comparison excludes recognized exceptions. Missing flags, older router versions, estimates made by telemetry tools and mixed pricing in aggregate rows can hide exceptions. Split such traffic or prepare disjoint [usage JSON](usage.md). Unknown models and unverified routes need review.
 - Discovery checks only the root and immediate `exports/`, `billing/`, `usage/`, `logs/` and `data/` folders. Names include `usage.csv`, `openai-usage-2026-05.json`, `openrouter-activity.csv`, `langfuse-generations.json` and `omniroute-call-logs.jsonl`. It skips symlinks and arbitrary logs. If several files match, select one with `--usage`.
+
+## Interpret experiments
+
+Experiments use the recorded requests, even when `--days` projects the routing comparison to a month. In JSON, `evidence` describes observed request and token counts. Where available, `sampleUsd` gives their reported charge or list cost, identified by `basis`. Repeated fingerprints, failures and calls inside a loop can indicate costs worth investigating. They do not establish how many calls could be eliminated.
+
+A `scenario` is a separate what-if calculation. The cache example assumes consecutive hits on a shared 1,024-token prefix after the first request with zero recorded reads, before write charges. The length examples keep at most 16,000 ordinary input tokens or 2,048 output tokens per eligible request and leave cache buckets unchanged. These thresholds are examples. Check task accuracy, truncation, cache eligibility and any added costs. Scenarios can overlap. Never add them together or to the routing estimate. Any `diff` in an experiment illustrates the idea with placeholder helpers. It does not modify files.
 
 ## Provider references
 

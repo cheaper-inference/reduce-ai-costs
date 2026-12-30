@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.cheaperinference.com/public/models; script-src 'sha256-njL+SKTvvkczHqFUlBmPJVHeEMZUL9fjTDFD+0vVL14='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.cheaperinference.com/public/models; script-src 'sha256-JwGxNrx/nRMBcIQLMJwgdqYYzDFxpTXlPo1ay6Jy6tM='; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>AI cost calculator | Cheaper Inference</title>
 <style>
 :root { color-scheme: light; --ink: #151713; --muted: #5c6057; --line: #d6d8cc; --paper: #f7f7f2; --lime: #c5f66c; --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace }
@@ -11,7 +11,7 @@
 [hidden] { display: none !important }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.48 "Helvetica Neue", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 header, main { width: min(1080px, 92%); margin: auto }
-header, .split, .bar-head, .brand, nav, .annual, .volume { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+header, .split, .brand, nav, .volume { display: flex; align-items: center; justify-content: space-between; gap: 12px }
 header { padding: 21px 0; border-bottom: 1px solid var(--line) }
 .brand { font-weight: 650; font-size: 19px; letter-spacing: -.055em; justify-content: flex-start; gap: 9px; line-height: 1.1 }
 .brand span { display: grid; place-items: center; background: var(--lime); width: 34px; height: 34px; border-radius: 8px; font: 700 16px var(--mono); letter-spacing: -.09em }
@@ -23,7 +23,7 @@ button:hover { background: #edf0e5; border-color: #bbc0b0 }
 button:disabled { cursor: wait; opacity: .72 }
 :focus-visible { outline: 3px solid #518125; outline-offset: 3px }
 button.link { background: none; border: none; padding: 4px; text-decoration: underline; text-underline-offset: 3px }
-.group { display: inline-flex; gap: 2px; padding: 3px; max-width: 100% }
+.group { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; max-width: 100% }
 .group button { border: none; padding: 7px 12px; border-radius: 5px; color: var(--muted); background: transparent }
 .group button:hover { color: var(--ink); background: var(--paper) }
 .group [aria-pressed=true], .group [aria-pressed=true]:hover, button.primary { color: white; background: var(--ink) }
@@ -38,20 +38,31 @@ code, .kicker, .labels { font: 12px/1.55 var(--mono) }
 .kicker, .labels { text-transform: uppercase; letter-spacing: .065em; font-size: 11px; font-weight: 550; color: var(--muted) }
 .fine, small, footer { color: var(--muted); font-size: 13px }
 .report { margin: 30px 0 48px }
-.hero { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: clamp(24px, 6vw, 72px); color: white; background: var(--ink); padding: clamp(24px, 4vw, 48px); border-radius: 18px }
+.hero { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: clamp(22px, 5vw, 60px); color: white; background: #151913; padding: clamp(22px, 3.5vw, 36px); border-radius: 18px }
 .hero > * { min-width: 0 }
 .hero h1 { color: #dde1d7; font-size: 19px; font-weight: 450; letter-spacing: -.015em }
-.figure { margin: 13px 0 18px; font-size: clamp(48px, 7.1vw, 84px); font-weight: 500; line-height: 1; letter-spacing: -.075em }
+.figure { color: var(--lime); margin: 9px 0 13px; font-size: clamp(48px, 7.1vw, 84px); font-weight: 500; line-height: 1; letter-spacing: -.035em }
 .figure.compact { font-size: clamp(30px, 4.3vw, 49px) }
-.annual { justify-content: flex-start; flex-wrap: wrap; gap: 10px; font-size: 16px }
-.annual strong { background: var(--lime); color: var(--ink); border-radius: 6px; font-size: 14px; padding: 4px 9px }
-.annual .costly, .track .increase { background: #ffb590 }
-.bar-head { gap: 4px; flex-wrap: wrap; font-size: 15px }
-.bar-head strong { font-size: 19px; font-weight: 500; letter-spacing: -.02em }
-.track { margin: 7px 0 19px; height: 12px; border-radius: 3px; overflow: hidden; background: #383d33 }
-.track div { height: 100%; border-radius: inherit }
-.current { background: #e3e4da }
-.offer { background: var(--lime) }
+.figure.costly { color: #ffb58c }
+.figure.equal { color: white }
+.plans { display: grid; gap: 6px }
+.plans button, .range p { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #262b23; color: white; padding: 13px 16px; border: none; text-align: left }
+.plans button:hover { background: #343c30 }
+.plans button:focus-visible { outline-color: white }
+.plans button[aria-pressed=true] { background: var(--lime); color: var(--ink) }
+.plans strong, .range b { font: 600 14px/1.35 var(--mono); text-align: right }
+.range p { border-radius: 8px; flex-wrap: wrap }
+.skipped, .next { margin-top: 24px }
+.reason { font-size: 14px; margin-top: 12px }
+.next-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 8px; align-items: flex-start }
+.next-actions a, .next-actions summary { display: inline-block; border-radius: 8px; background: var(--lime); border: 1px solid #adcf72; padding: 10px 14px; color: var(--ink); font-weight: 550; font-size: 14px }
+.next-actions summary { background: var(--ink); color: white; border-color: var(--ink) }
+.next-actions summary::after { content: " +" }
+.next-actions details[open] summary::after { content: " −" }
+.next-actions a { text-decoration: none }
+.next-actions a:hover, .next-actions summary:hover { text-decoration: underline }
+.experiment { margin-top: 10px; font-size: 14px }
+.experiment pre { background: #edf0e5; border-radius: 8px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere }
 .hero .fine { color: #c8cbbf }
 .coverage { padding: 20px 0 19px; font-size: 14px; border-bottom: 1px solid var(--line) }
 .coverage strong { margin-right: 10px }
@@ -59,7 +70,7 @@ code, .kicker, .labels { font: 12px/1.55 var(--mono) }
 .notice { padding: 13px 17px; border-radius: 8px; color: #544422; background: #f6ebd4; font-size: 14px; margin: 15px 0 }
 section + section, .notice + section:not(.planner) { margin-top: 40px }
 .split { flex-wrap: wrap }
-.plan-title { margin: 34px 0 8px }
+.plan-title { margin: 24px 0 8px }
 .routes { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: white; overflow: hidden }
 .route { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.15fr) 62px; align-items: start; padding: 18px 22px; column-gap: 12px; text-align: right }
 .route + .route { border-top: 1px solid var(--line) }
@@ -70,7 +81,7 @@ section + section, .notice + section:not(.planner) { margin-top: 40px }
 .positive { color: #286536 }
 .negative { color: #a04420 }
 summary { cursor: pointer }
-summary b { font-size: 16px; letter-spacing: -.025em }
+summary b { font: 600 14px var(--mono); letter-spacing: -.025em }
 summary small { display: block; font-weight: 400; line-height: 1.4; margin: 3px 0 0 15px }
 .rates { margin: 10px 0 0; font-size: 13px }
 .rates .fine { margin-bottom: 3px }
@@ -93,7 +104,7 @@ article code { display: inline-block; max-width: 100%; margin-top: 5px }
 .empty { padding: 26px 0 }
 footer { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px }
 @media (max-width: 750px) {
-  .hero { grid-template-columns: 1fr; gap: 26px }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 18px }
   .figure { font-size: clamp(40px, 10.5vw, 65px) }
   .route { grid-template-columns: 1fr 44px; text-align: left; padding: 16px; gap: 13px 8px }
   .labels { display: none }
@@ -118,7 +129,7 @@ footer { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 18px 
   article, .route, .hero, .coverage { break-inside: avoid }
   h2, .plan-title { break-after: avoid }
   .hero { grid-template-columns: 1fr 1fr; background: white; color: black; border: 1px solid var(--line); padding: 20px }
-  .hero h1, .hero .fine { color: black }
+  .hero h1, .hero .fine, .hero .figure { color: black }
   .figure, .figure.compact { font-size: 34px }
   .switch span, .switch input { display: none }
   .switch::after { content: "Keep" }
@@ -185,9 +196,22 @@ button.primary { font-size: 16px; padding: 12px 21px }
 #follow-up code { color: inherit; background: transparent; padding: 0 }
 .next-links { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; font-size: 14px; font-weight: 600 }
 .next-links a:first-child { padding: 10px 14px; border: 1px solid #adcf72; background: var(--lime); border-radius: 9px; text-decoration: none }
+
+#spend .inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+.settings:has(#days-field[hidden]) { grid-template-columns: 1fr }
+.settings select { max-width: 420px }
+#handoff details { margin-bottom: 18px }
+#handoff summary { font-weight: 550; text-decoration: underline; text-underline-offset: 3px }
+#follow-up button.primary { font-size: 14px; padding: 10px 14px; color: var(--ink); background: var(--lime); border-color: #adcf72 }
+#follow-up button.primary:hover { background: #b7eb5c }
+@media (max-width: 620px) {
+  #spend .inputs { grid-template-columns: minmax(0, 1fr) }
+  form .group { display: grid; grid-template-columns: 1fr 1fr; width: 100% }
+  form .group button { min-height: 40px; padding-inline: 4px }
+}
 </style>
 </head><body>
-<header><div class="brand"><span aria-hidden="true">CI</span>Cheaper Inference</div>
+<header><div class="brand"><span aria-hidden="true">↓$</span>Reduce AI Costs</div>
 <nav class="hide-print" hidden><button id="edit">Edit usage</button><button id="print">Print / Save PDF</button></nav></header>
 <main><div id="editor">
   <div class="intro">
@@ -201,14 +225,22 @@ button.primary { font-size: 16px; padding: 12px 21px }
   <noscript>Enable JavaScript to calculate prices locally in this browser.</noscript>
   <form id="calculator" autocomplete="off">
     <div class="split">
-      <h2>Your token usage</h2>
+      <h2>Compare your costs</h2>
       <div class="group" aria-label="Usage input method" role="group">
-        <button type="button" data-mode="manual" aria-pressed="true">Enter totals</button>
+        <button type="button" data-mode="spend" aria-pressed="true">Monthly spend</button>
+        <button type="button" data-mode="manual" aria-pressed="false">Enter totals</button>
         <button type="button" data-mode="file" aria-pressed="false">Open file</button>
         <button type="button" data-mode="paste" aria-pressed="false">Paste data</button>
       </div>
     </div>
-    <fieldset id="manual">
+    <fieldset id="spend">
+      <div class="inputs">
+        <label>Model ID<input id="spend-model" required maxlength="150" spellcheck="false" placeholder="gpt-5.4-mini"></label>
+        <label>Monthly list spend (USD)<input id="spend-amount" required type="number" min="0.000001" max="999999999999.999999" step="any" placeholder="1000"></label>
+      </div>
+      <p class="fine">Estimate a range for one model at standard rates. For caching or discounted pricing, enter token totals or open your bill.</p>
+    </fieldset>
+    <fieldset id="manual" hidden disabled>
       <p class="fine">Use one row per model. Exclude cached tokens from ordinary input. Leave cost blank to compare list prices.</p>
       <div id="entries"></div>
       <template id="usage-row">
@@ -249,7 +281,7 @@ button.primary { font-size: 16px; padding: 12px 21px }
       <p class="fine">Open a CSV, JSON or JSONL export with model IDs and token counts. Keep keys and prompts out of the data.</p>
     </fieldset>
     <div class="settings">
-      <div>
+      <div hidden id="days-field">
         <label>Days covered <span class="fine">(optional)</span>
           <input id="days" type="number" min="1" step="1" placeholder="Automatic">
         </label>
@@ -276,13 +308,50 @@ button.primary { font-size: 16px; padding: 12px 21px }
 </div>
 <div id="results" hidden tabindex="-1"></div>
 <section hidden id="follow-up" class="hide-print">
-  <h2>Check your application</h2>
-  <p>Run this command in your project folder with Node.js 18.3+ and npm to check model calls, SDKs and required features. Your code stays on your computer. The only audit request downloads the public price list.</p>
-  <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0 --no-discover</code></pre>
-  <div class="next-links">
-    <a href="https://github.com/cheaper-inference/reduce-ai-costs#compare-your-own-bill" rel="noopener noreferrer" target="_blank">Compare with your code ↗</a>
-    <a id="test-guide" href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/benchmark.md" rel="noopener noreferrer" target="_blank">Plan a benchmark ↗</a>
-    <a id="credit" hidden rel="noopener noreferrer" target="_blank"></a>
+  <div id="example-actions" hidden>
+    <h2>Test the support route first</h2>
+    <p>Checkout already costs less than the offer. Its reported charge is $6,000, below the $10,800 list price. Compare the same two routes with your own usage, or inspect this example.</p>
+    <div class="next-actions">
+      <button type="button" class="primary" id="my-costs">Compare my costs →</button>
+      <details><summary>Preview support.py</summary>
+        <p>Illustrative client change. The default route stays active until a dedicated key and the switch are set.</p>
+        <pre><code>− client = OpenAI()
++ import os as _ci_os
++ if _ci_os.environ.get("CHEAPER_INFERENCE_ENABLED") == "1":
++     key = _ci_os.environ["CHEAPER_INFERENCE_API_KEY"]
++     if not key.strip() or key == _ci_os.environ.get("OPENAI_API_KEY"):
++         raise RuntimeError("Set a dedicated CHEAPER_INFERENCE_API_KEY")
++     client = OpenAI(base_url="https://api.cheaperinference.com/v1", api_key=key)
++ else:
++     client = OpenAI()</code></pre>
+      </details>
+      <details><summary>Review benchmark</summary>
+        <p>Three fixed prompts test chat, streaming and tools on Cheaper Inference after approval. A trial measures cost and latency on those prompts. Check quality separately with representative inputs. No requests run in this example.</p>
+      </details>
+    </div>
+  </div>
+  <div id="app-actions">
+    <h2>Check your application</h2>
+    <p>Run this in your project with Node.js 18.3+ and npm to check SDKs, model IDs and features. The audit downloads public prices and keeps code and usage local.</p>
+    <div id="code-scan">
+      <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0 --no-discover</code></pre>
+    </div>
+    <div id="handoff" hidden>
+      <p><b>Keep this file private.</b> It includes model IDs, token counts, charges and any routing or request metadata. Save it outside version control. Replace the example path below with its location.</p>
+      <button id="download-usage" type="button">Download private usage JSON ↓</button>
+      <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0 --usage "/path/to/ai-usage.json"</code></pre>
+      <details id="preview"><summary>Preview eligible code changes</summary>
+        <p>Check whether the routes can be switched separately. This command only previews a diff, without editing files or sending inference requests.</p>
+        <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0 save --usage "/path/to/ai-usage.json"</code></pre>
+      </details>
+      <p id="local-catalog" class="fine" hidden>To reuse your snapshot offline with the installed CLI, add <code>--catalog "/path/to/catalog.json"</code>. Otherwise the audit uses live prices.</p>
+    </div>
+    <div class="next-links">
+      <a href="https://github.com/cheaper-inference/reduce-ai-costs#compare-your-own-bill" rel="noopener noreferrer" target="_blank">Compare with your code ↗</a>
+      <a id="test-guide" href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/benchmark.md" rel="noopener noreferrer" target="_blank">Plan a benchmark ↗</a>
+      <a id="credit" hidden rel="noopener noreferrer" target="_blank"></a>
+    </div>
+    <p id="approval" hidden class="fine">The trial uses three fixed prompts after browser approval. Other live tests may incur charges.</p>
   </div>
 </section>
 </main>
@@ -383,7 +452,7 @@ function match(models, id, calls) {
   return aliases.length === 1 ? aliases[0] : null;
 }
 
-function check(call, model) {
+function check(call, model, priceOnly = false) {
   const path = endpoints[call.endpoint];
   const paths = model.supported_endpoints ?? (model.endpoint ? [model.endpoint] : null);
   const endpoint = path && Array.isArray(paths) ? paths.includes(path) : null;
@@ -393,11 +462,12 @@ function check(call, model) {
     const flag = model['supports_' + key];
     features[key] = typeof flag === 'boolean' ? flag : flags.has(capability[key]) ? true : null;
   }
-  const keepSdk = ['openai', 'anthropic'].includes(call.provider) && !call.customBase && direct[call.sdk]?.includes(call.endpoint) && endpoint === true;
+  const keepSdk = ['openai', 'anthropic'].includes(call.provider) && !call.customBase && !call.shared &&
+    direct[call.sdk]?.includes(call.endpoint) && endpoint === true;
   const issues = [];
   if (call.provider === 'cheaper-inference') issues.push('already on Cheaper Inference');
   else if (call.customBase || call.provider === 'unknown') issues.push('check custom route and actual price');
-  if (endpoint !== true) issues.push(call.endpoint + (endpoint === false ? ' endpoint unavailable' : ' endpoint unverified'));
+  if (!priceOnly && endpoint !== true) issues.push(call.endpoint + (endpoint === false ? ' endpoint unavailable' : ' endpoint unverified'));
   for (const [key, status] of Object.entries(features)) {
     if (status !== true) issues.push(key + (status === false ? ' unsupported' : ' unverified'));
   }
@@ -439,6 +509,11 @@ function classify(row, model, isReplay) {
   return '';
 }
 
+// Some wrappers select Chat Completions or Responses at runtime. A model
+// price remains useful, but do not infer a protocol or a patchable client.
+const runtimeProtocol = c => c.provider === 'openai' && c.endpoint === 'unknown' && !c.customBase &&
+  ['@ai-sdk/openai', '@langchain/openai', 'langchain_openai'].includes(c.sdk);
+
 function buildGroups(calls, usage, models) {
   const groups = new Map(), routes = new Map(), used = new Set();
   const byId = new Map();
@@ -446,6 +521,7 @@ function buildGroups(calls, usage, models) {
     if (!byId.has(c.model)) byId.set(c.model, []);
     byId.get(c.model).push(c);
   }
+  const dynamic = calls.filter(c => !c.model || c.modelSource === 'default');
   const lookup = (id, candidates, provider) =>
     match(models, id, candidates.length ? candidates : provider ? [{ provider }] : []);
   const replay = Boolean(usage.requests);
@@ -453,16 +529,27 @@ function buildGroups(calls, usage, models) {
     const key = scopeKey(r);
     if (!routes.has(key)) {
       const original = byId.get(r.model) ?? [];
-      const matched = original.filter(c => (!r.path || c.path === r.path) && (!r.line || r.line === c.line) &&
-        (!r.endpoint || c.endpoint === r.endpoint) && (!r.provider || c.provider === r.provider));
-      for (const c of matched) used.add(c);
+      const site = c => (!r.path || c.path === r.path) && (!r.line || r.line === c.line);
+      const matches = c => site(c) && (!r.endpoint || c.endpoint === r.endpoint ||
+        (runtimeProtocol(c) && ['chat', 'responses'].includes(r.endpoint))) &&
+        (!r.provider || c.provider === r.provider);
+      const matched = original.filter(matches);
+      // A runtime model could own the entire bill even if one literal also
+      // matches. Unknown providers and endpoints cannot rule out a caller.
+      const possible = c => site(c) && (!r.endpoint || c.endpoint === 'unknown' || c.endpoint === r.endpoint) &&
+        (!r.provider || c.provider === 'unknown' || c.provider === r.provider);
+      const unresolved = dynamic.some(possible);
+      const ambiguous = matched.length > 0 && (unresolved ||
+        original.some(c => possible(c) && !matches(c)) || matched.some(c => c.path !== matched[0].path));
+      if (!ambiguous) for (const c of matched) used.add(c);
       const model = lookup(r.model, matched, r.provider);
       const issues = [];
       if (!matched.length && ((r.path && calls.length) || original.length))
         issues.push('usage does not match the source route');
-      if (!matched.length && byId.has(null) && !original.length && !r.endpoint)
+      if (!matched.length && unresolved && !original.length && !r.endpoint)
         issues.push('resolve dynamic model IDs before attributing this traffic');
-      routes.set(key, { id: r.model, calls: matched, model, endpoint: r.endpoint, provider: r.provider, issues });
+      routes.set(key, { id: r.model, calls: matched, model, endpoint: r.endpoint, provider: r.provider, issues, ambiguous,
+        usagePath: r.path, usageLine: r.line });
     }
     const route = routes.get(key);
     // Partition first. One failed or oversized request must not suppress its peers.
@@ -488,8 +575,9 @@ function buildGroups(calls, usage, models) {
   return [...groups.values()];
 }
 
-function compareRow({ id, calls, model, usage, endpoint, provider, issues }, scale) {
-  const checked = model ? calls.map(c => check(c, model)) : calls;
+function compareRow({ id, calls, model, usage, endpoint, provider, issues, ambiguous, usagePath, usageLine }, scale) {
+  const framework = Boolean(usage && calls.some(runtimeProtocol));
+  const checked = model ? calls.map(c => check(c, model, framework && runtimeProtocol(c))) : calls;
   if (!id) issues.push('resolve the runtime model ID');
   else if (!model) issues.push('no unique catalog match');
   if (model) {
@@ -503,6 +591,11 @@ function compareRow({ id, calls, model, usage, endpoint, provider, issues }, sca
     const paths = model.supported_endpoints ?? [model.endpoint];
     if (endpoint && !calls.length && (!Object.hasOwn(endpoints, endpoint) || !Array.isArray(paths) || !paths.includes(endpoints[endpoint])))
       issues.push('usage endpoint unavailable or unverified');
+    if (framework) {
+      const plausible = endpoint ? [endpoint] : ['chat', 'responses'];
+      if (!Array.isArray(paths) || !plausible.some(k => paths.includes(endpoints[k])))
+        issues.push('usage endpoint unavailable or unverified');
+    }
     for (const c of checked) issues.push(...c.issues);
   }
   const list = model && rates(model, 'reference_');
@@ -524,8 +617,12 @@ function compareRow({ id, calls, model, usage, endpoint, provider, issues }, sca
   }
   const comparable = current !== null && estimated !== null && !issues.length;
   return {
-    model: id, catalogId: model?.id ?? null, calls: checked, issues: [...new Set(issues)],
-    endpoint: endpoint ?? null, provider: provider ?? null, priceOnly: !calls.length,
+    // Still enforce exclusions from known candidates, but never attach an
+    // ambiguous dollar amount to one file. The inventory appears separately.
+    model: id, catalogId: model?.id ?? null, calls: ambiguous ? [] : checked, issues: [...new Set(issues)],
+    endpoint: endpoint ?? null, provider: provider ?? null, priceOnly: !!ambiguous || framework || !calls.length,
+    ...(ambiguous && { attribution: 'ambiguous' }),
+    ...(usagePath && { usagePath }), ...(usageLine && { usageLine }),
     list, quote, threshold: model?.input_token_price_threshold ?? null,
     requests: usage?.requests ? usage.count : null,
     replayUsd: comparable && usage.requests ? { current: current / scale, estimated: estimated / scale } : null,
@@ -551,8 +648,15 @@ function compare(inventory, catalog, data) {
     unknownRows: measured.filter(r => r.current === null).length,
     excludedRows: measured.length - included.length, totalRows: measured.length,
   };
+  const warnings = [...inventory.warnings];
+  if (rows.some(r => r.attribution === 'ambiguous'))
+    warnings.push('Ambiguous route. Model prices only. Split usage by path or resolve runtime models with --model-map before switching.');
+  if (inventory.calls.some(c => c.switchable))
+    warnings.push('Routing switch detected. The comparison uses the original provider baseline. Check the worker flag and actual charges to verify the active route.');
+  if (inventory.calls.some(runtimeProtocol))
+    warnings.push('The framework may select Chat Completions or Responses. Confirm the endpoint and request options before switching.');
   return {
-    files: inventory.files, sdks: inventory.sdks, warnings: [...inventory.warnings],
+    files: inventory.files, sdks: inventory.sdks, warnings,
     rows, days: usage.days ?? null, sampleOnly: Boolean(usage.requests && !usage.days), coverage,
     totals: included.length ? {
       current, estimated, savings: current - estimated,
@@ -739,8 +843,11 @@ function importSource(r, u, format) {
       (hasValue(u.cost) && r.model?.includes?.('/') && (r.provider || r.id?.startsWith?.('gen-'))))
     return 'openrouter';
   if (r.tokens_in !== undefined || r.tokens_out !== undefined || r.combo_id !== undefined || r.cached_input_tokens_complete !== undefined || isRecord(r.tokens) ||
-      r.provider === 'omniroute' || (r.provider && r.prompt_tokens !== undefined && (r.latency_ms !== undefined || r.cost_usd !== undefined || r.duration_ms !== undefined)))
-    return 'omniroute';
+      r.provider === 'omniroute') return 'omniroute';
+  // Both provider CSVs and router logs can name the upstream provider.
+  // A generic cost_usd can be a charge or a calculated dashboard estimate.
+  if (r.provider && hasValue(r.prompt_tokens) && hasValue(r.cost_usd) && !r.object?.startsWith?.('organization.usage.'))
+    return 'ambiguous';
   if (r.type === 'message' || r.provider === 'anthropic' || u.cache_creation !== undefined ||
       u.uncached_input_tokens !== undefined || u.cache_creation_input_tokens !== undefined ||
       u.cache_read_input_tokens !== undefined || /^claude-/.test(r.model)) return 'anthropic';
@@ -767,9 +874,10 @@ function importCounts(row, u, source, endpoint) {
   const details = importFields(u.input_tokens_details || u.prompt_tokens_details || {});
   const outputDetails = importFields(u.output_tokens_details || u.completion_tokens_details || {});
   const creation = importFields(u.cache_creation || {});
-  const read = tokenMetric(u.cache_read, u.cache_read_tokens, u.input_cache_read_tokens, u.cache_read_input_tokens, u.cached_tokens,
+  const observedRead = tokenMetric(u.cache_read, u.cache_read_tokens, u.input_cache_read_tokens, u.cache_read_input_tokens, u.cached_tokens,
     u.cached_input_tokens, u.input_cached_tokens, u.tokens_cached, u.tokens_cache_read, u.native_tokens_cached,
-    u.input_tokens_details_cached_tokens, u.prompt_tokens_details_cached_tokens, details.cached_tokens) ?? 0;
+    u.input_tokens_details_cached_tokens, u.prompt_tokens_details_cached_tokens, details.cached_tokens);
+  const read = observedRead ?? 0;
   const short = tokenMetric(creation.ephemeral_5m_input_tokens, u.cache_creation_ephemeral_5m_input_tokens,
     u.cache_creation_5m_input_tokens, u.ephemeral_5m_input_tokens, u.input_cache_write_30m_tokens);
   const long = tokenMetric(creation.ephemeral_1h_input_tokens, u.cache_creation_ephemeral_1h_input_tokens,
@@ -799,7 +907,7 @@ function importCounts(row, u, source, endpoint) {
   const total = importNumber(input + output + read + write, true);
   if (!native) tokenMetric(total, u.total_tokens, lang && u !== row ? u.total : undefined);
   const counts = { input, output };
-  if (read) counts.cache_read = read;
+  if (observedRead !== undefined) counts.cache_read = observedRead;
   if (write) counts.cache_write = write;
   if (long || tokenMetric(u.tokens_cache_write_1h)) counts.unsupported = 'extended cache pricing';
   if ([u.input_audio_tokens, u.output_audio_tokens, u.input_image_tokens, u.output_image_tokens, u.input_cached_audio_tokens,
@@ -823,7 +931,7 @@ function importCost(row, u, source) {
     return importMetric(false, ...explicit, row.provided_total_cost, provided.total);
   }
   // Router list-price estimates may represent free subscriptions or local traffic.
-  if (source === 'omniroute') return importMetric(false, ...explicit);
+  if (source === 'omniroute' || source === 'ambiguous') return importMetric(false, ...explicit);
   if (source === 'openrouter') {
     return importMetric(false, ...explicit, row.cost_total, row.total_cost, row.cost_usd, u.cost,
       u === row && !isRecord(row.usage) ? row.usage : undefined);
@@ -892,7 +1000,7 @@ function importTiming(r, result, source) {
   }
 }
 
-function importRecord(raw, format, rollup, shape) {
+function importRecord(raw, format, rollup, shape, strictRoutes) {
   const outer = importFields(raw);
   const r = isRecord(outer.response?.body) && outer.response.body.usage ? importFields(outer.response.body) :
     isRecord(outer.message) && outer.message.usage ? importFields(outer.message) : outer;
@@ -903,10 +1011,22 @@ function importRecord(raw, format, rollup, shape) {
   const result = { model, ...importCounts(r, u, source, endpoint) };
   if (endpoint) result.endpoint = endpoint;
   importMetadata(r, result, source);
+  if (strictRoutes) {
+    // Verification must never match distinct routes by silently losing a
+    // supplied path, or infer the original provider from a model name alone.
+    if (typeof r.provider !== 'string' || r.provider.toLowerCase() !== result.provider)
+      invalidImport('Verification requires an explicit provider on each request.');
+    for (const row of [outer, r]) {
+      if ([row.path, row.source_path, row.callsite_path].some(p => hasValue(p) && p !== result.path))
+        invalidImport('Verification requires one supported project-relative source path when supplied.');
+    }
+  }
   const usd = importCost(r, u, source);
   if (usd !== undefined) result.current_usd = usd;
   const unsupported = outer.response?.body?.usage ? 'batch pricing' : importCaveats(r, u, result);
   if (unsupported) result.unsupported = unsupported;
+  else if (source === 'ambiguous' && usd === undefined)
+    result.unsupported = 'Ambiguous cost_usd. Confirm the provider with --format or supply current_usd';
   const aggregate = rollup || r.num_model_requests !== undefined || r.n_requests !== undefined ||
     hasValue(r.request_count) || hasValue(r.requests) || hasValue(r.uncached_input_tokens) ||
     hasValue(r.input_uncached_tokens) || hasValue(r.start_time_iso) || r.object?.startsWith?.('organization.usage.');
@@ -937,7 +1057,7 @@ function mergeImport(rows) {
 
 // Call validateUsage on this result before comparison. In particular, preserve
 // strict canonical envelopes as supplied, without dropping unexpected fields.
-function normalizeUsage(text, { days, format = 'auto' } = {}) {
+function normalizeUsage(text, { days, format = 'auto', strictRoutes = false } = {}) {
   if (!importFormats.includes(format)) invalidImport('Unknown import format.');
   const { data, shape } = parseExport(text);
   if (isRecord(data) && data.days !== undefined) {
@@ -962,7 +1082,7 @@ function normalizeUsage(text, { days, format = 'auto' } = {}) {
   let requests;
   const parsed = rows.map((raw, i) => {
     let row;
-    try { row = importRecord(raw, analytics ? 'omniroute' : format, rollup, shape); }
+    try { row = importRecord(raw, analytics ? 'omniroute' : format, rollup, shape, strictRoutes); }
     catch (e) {
       if (e.message?.startsWith('Invalid usage.')) throw new Error(e.message + ' Record ' + (i + 1) + '.');
       invalidImport('Cannot interpret record ' + (i + 1) + '.');
@@ -983,10 +1103,79 @@ function normalizeUsage(text, { days, format = 'auto' } = {}) {
 return { normalizeUsage };
 })();
 const { insights } = (() => {
-// Prioritize experiments from observable evidence. Never estimate savings from
-// source frequency, token limits, or request patterns alone.
-function insights(inventory, usage) {
+// These are independent experiments on the recorded sample. They can overlap.
+// Never add them to a routing quote or project source hints into traffic.
+const inputTokens = r => r.input + (r.cache_read ?? 0) + (r.cache_write ?? 0);
+const number = n => n.toLocaleString('en-US');
+const usd = n => n > 0 && n < 0.000001 ? 'under $0.000001' : n.toLocaleString('en-US', {
+  style: 'currency', currency: 'USD', maximumFractionDigits: n < 1 ? 6 : 2,
+});
+const priceKey = r => JSON.stringify([r.model, r.provider, r.endpoint]);
+
+function sampleRates(rows) {
+  const rates = new Map();
+  for (const row of rows) {
+    if (!row.requests || row.issues?.includes('failed request')) continue;
+    // Without a unique, fully compared list-price scope, show counts only.
+    // Do not infer negotiated unit rates from a billed total.
+    const key = priceKey(row);
+    const list = row.basis === 'list' && !row.issues?.length && row.attribution !== 'ambiguous' ? row.list : null;
+    if (!rates.has(key)) rates.set(key, list);
+    else if (JSON.stringify(rates.get(key)) !== JSON.stringify(list)) rates.set(key, null);
+  }
+  return rates;
+}
+
+// Illustrations only. No source text, prompts or original variable names.
+const examples = {
+  duplicate_calls: [
+    '- result = await read_only(request)\n+ result = await coalesce((tenant, permissions, request_key), lambda: read_only(request))',
+    '- const result = await readOnly(request);\n+ const result = await coalesce([tenant, permissions, requestKey], () => readOnly(request));',
+  ],
+  agent_loops: [
+    '+ if turns >= turn_limit or tokens_used >= token_budget:\n+     return request_review()',
+    '+ if (turns >= turnLimit || tokensUsed >= tokenBudget) return requestReview();',
+  ],
+  prompt_caching: [
+    '+ messages = [*stable_prefix, *request_messages]',
+    '+ const messages = [...stablePrefix, ...requestMessages];',
+  ],
+  long_context: [
+    '- messages = history\n+ messages = keep_instructions_and_recent_turns(history, preserve_tool_pairs=True)',
+    '- const messages = history;\n+ const messages = keepInstructionsAndRecentTurns(history, { preserveToolPairs: true });',
+  ],
+};
+
+function observed(requests, rates) {
+  let tokens = 0, amount = 0;
+  const reported = requests.every(r => r.current_usd != null);
+  for (const r of requests) {
+    tokens += inputTokens(r) + r.output;
+    if (reported) amount += r.current_usd;
+    else {
+      const list = rates.get(priceKey(r));
+      for (const k of ['input', 'cache_read', 'cache_write', 'output']) {
+        if (r[k]) amount += r[k] * (list?.[k] ?? NaN) / 1e6;
+      }
+    }
+  }
+  const evidence = { requests: requests.length, tokens };
+  if (Number.isFinite(amount)) {
+    evidence.sampleUsd = amount;
+    evidence.basis = reported ? 'reported' : 'list';
+  }
+  return evidence;
+}
+
+function describe(evidence) {
+  const cost = evidence.sampleUsd == null ? '' : ' (' + usd(evidence.sampleUsd) +
+    (evidence.basis === 'reported' ? ' reported' : ' at list rates') + ')';
+  return ' These calls used ' + number(evidence.tokens) + ' tokens in the sample' + cost + '.';
+}
+
+function insights(inventory, usage, rows = []) {
   const findings = [];
+  const rates = sampleRates(rows);
   const byModel = new Map(), routes = new Map(), groups = [];
   function add(call) {
     const group = { call, requests: [] };
@@ -1001,64 +1190,131 @@ function insights(inventory, usage) {
     const { model, path, line, provider, endpoint } = request;
     const key = JSON.stringify([model, path, line, provider, endpoint]);
     if (!routes.has(key)) {
-      const matches = (byModel.get(model) ?? []).filter(({ call }) =>
-        (!path || call.path === path) && (!line || call.line === line) &&
-        (!provider || call.provider === provider) && (!endpoint || call.endpoint === endpoint));
-      // Never attribute ambiguous or unmatched traffic to an arbitrary call.
-      routes.set(key, matches.length === 1 ? matches[0] : add({ model, endpoint, path: '', line: 0 }));
+      const possible = ({ call }) => (!path || call.path === path) && (!line || call.line === line) &&
+        (!provider || call.provider === provider || call.provider === 'unknown') &&
+        (!endpoint || call.endpoint === endpoint || call.endpoint === 'unknown');
+      const matches = (byModel.get(model) ?? []).filter(possible);
+      const site = matches[0]?.call;
+      const certain = matches.length === 1 && !(byModel.get(null) ?? []).some(possible) &&
+        (!provider || site.provider === provider) && (!endpoint || site.endpoint === endpoint);
+      routes.set(key, certain ? matches[0] : add({ model, endpoint, path: '', line: 0 }));
     }
     routes.get(key).requests.push(request);
   }
 
   for (const { call, requests } of groups) {
     const { path, line, model, features = [], hints: h = {} } = call;
-    function suggest(category, title, detail, action) {
-      findings.push({ category, title, detail, action, path, line, model: model ?? 'dynamic' });
+    function suggest(category, title, detail, action, evidence, scenario) {
+      const diff = path && examples[category]?.[path.endsWith('.py') ? 0 : 1];
+      findings.push({ category, title, detail, action, path, line, model: model ?? 'dynamic',
+        ...(evidence && { evidence }), ...(scenario && { scenario }), ...(diff && { diff }) });
     }
-    const seen = new Set();
-    let repeats = 0, failures = 0, maxInput = 0, maxOutput = 0, cacheCandidates = 0;
+    const seen = new Set(), repeats = [], failed = [], cache = [], long = [], large = [], sampled = [];
+    let maxInput = 0, maxOutput = 0;
     for (const r of requests) {
-      const input = r.input + (r.cache_read ?? 0) + (r.cache_write ?? 0);
+      if (r.success === false) { failed.push(r); continue; }
+      if (r.unsupported) continue;
+      sampled.push(r);
+      const input = inputTokens(r);
       maxInput = Math.max(maxInput, input);
       maxOutput = Math.max(maxOutput, r.output);
-      if (input >= 2048 && r.cache_read === 0) cacheCandidates++;
-      if (r.success === false) failures++;
-      else if (r.fingerprint) {
-        if (seen.has(r.fingerprint)) repeats++;
+      if (r.input >= 2048 && r.cache_read === 0) cache.push(r);
+      if (input >= 16000) long.push(r);
+      if (r.output >= 2048) large.push(r);
+      if (r.fingerprint) {
+        if (seen.has(r.fingerprint)) repeats.push(r);
         seen.add(r.fingerprint);
       }
     }
     const n = requests.length;
     const tools = features.includes('tools');
     const text = call.endpoint !== 'embeddings';
-    if (repeats) suggest('duplicate_calls', 'Check repeated requests',
-      repeats + ' of ' + n + ' requests repeated an earlier fingerprint, excluding known failures.',
-      'Confirm identical inputs, settings and permissions. Coalesce concurrent reads within one tenant. Never replay side effects.');
-    if (failures || h.retries >= 3) suggest('retries', 'Bound retry costs',
-      failures ? failures + ' of ' + n + ' requests failed. Failures alone do not establish retries.'
-        : 'This call allows up to ' + h.retries + ' retries.',
-      'Check for overlapping SDK and application retries. Retry transient failures with backoff, a deadline and a shared attempt limit.');
-    if (text && (h.steps > 1 || (tools && h.inLoop))) suggest('agent_loops', 'Limit agent turns',
-      h.steps > 1 ? 'The configured step limit is ' + h.steps + '.' : 'This loop can make repeated tool calls.',
-      'Stop on repeated tool arguments or unchanged results. Set a per-task token and turn budget and measure completion rates.');
-    if (text && (cacheCandidates >= 2 || (h.prefixChars && !features.includes('prompt_caching'))))
-      suggest('prompt_caching', 'Check reusable prompt prefixes',
-        cacheCandidates >= 2 ? cacheCandidates + ' requests had at least 2,048 input tokens and zero recorded cache reads.'
-          : 'The static system or developer prefix spans ' + h.prefixChars + ' characters.',
-        'Place stable instructions and tool definitions first. Verify cache eligibility, hit rates and write costs before enabling explicit caching.');
-    if (text && (maxInput >= 16000 || h.history)) suggest('long_context', 'Review long inputs',
-      maxInput >= 16000 ? 'The largest sampled input contained ' + maxInput + ' tokens including cached tokens.'
-        : 'This call passes a history variable. Check whether it grows with each turn.',
-      'Measure input by turn. Keep recent messages and required tool pairs, then test summaries or retrieval for older context.');
+    if (repeats.length) {
+      const evidence = observed(repeats, rates);
+      suggest('duplicate_calls', 'Check repeated requests',
+        repeats.length + ' of ' + n + ' requests repeated an earlier fingerprint, excluding known failures.' + describe(evidence),
+        'Confirm the same inputs, settings and permissions. Coalesce only concurrent, interchangeable reads within one tenant. Never replay side effects.',
+        evidence);
+    }
+    if (failed.length || h.retries >= 3) {
+      const evidence = failed.length ? observed(failed, new Map()) : undefined;
+      suggest('retries', 'Bound retry costs',
+        failed.length ? failed.length + ' of ' + n + ' requests failed.' + describe(evidence) + ' Failures alone do not establish retries.'
+          : 'This call allows up to ' + h.retries + ' retries.',
+        'Check for overlapping SDK and application retries. Retry transient failures with backoff, a deadline and a shared attempt limit.', evidence);
+    }
+    if (text && (h.steps > 1 || (tools && h.inLoop))) {
+      const evidence = sampled.length ? observed(sampled, rates) : undefined;
+      suggest('agent_loops', 'Limit agent turns',
+        (h.steps > 1 ? 'The configured step limit is ' + h.steps + '.' : 'This loop can make repeated tool calls.') +
+        (evidence ? ' The log contains ' + sampled.length + ' calls here.' + describe(evidence) + ' Count turns per task before cutting any.' : ''),
+        'Stop on repeated tool arguments or unchanged results. Set a per-task token and turn budget and measure completion rates.', evidence);
+    }
+    if (text && (cache.length >= 2 || (h.prefixChars && !features.includes('prompt_caching')))) {
+      let detail = 'The static system or developer prefix spans ' + h.prefixChars + ' characters.';
+      let scenario;
+      if (cache.length >= 2) {
+        const candidates = cache.slice(1);
+        const tokens = candidates.length * 1024;
+        detail = cache.length + ' requests had at least 2,048 ordinary input tokens and zero recorded cache reads.' +
+          ' If they shared a 1,024-token prefix and every later call hit the cache, ' + number(tokens) + ' sample tokens would move to the read rate';
+        scenario = { tokens };
+        const amount = candidates.reduce((sum, r) => {
+          const list = rates.get(priceKey(r));
+          return list?.input > list?.cache_read && list.cache_read != null
+            ? sum + 1024 * (list.input - list.cache_read) / 1e6 : NaN;
+        }, 0);
+        if (Number.isFinite(amount)) {
+          scenario.sampleUsd = amount;
+          scenario.basis = 'list';
+          detail += ' (' + usd(amount) + ' less at list rates before write costs)';
+        }
+        detail += '.';
+      }
+      suggest('prompt_caching', 'Check reusable prompt prefixes', detail,
+        'Keep stable instructions and tool definitions first without changing message roles. Verify prefix matches, hit rates, retention and write charges.',
+        cache.length >= 2 ? observed(cache, rates) : undefined, scenario);
+    }
+    function trim(records, threshold, field, name) {
+      let tokens = 0, amount = 0;
+      for (const r of records) {
+        // Keep cache reads and writes unchanged in the input example.
+        const excess = Math.max(0, r[field] - threshold);
+        if (!excess) continue;
+        tokens += excess;
+        amount += excess * (rates.get(priceKey(r))?.[field] ?? NaN) / 1e6;
+      }
+      if (!tokens) return {};
+      const scenario = { tokens };
+      let detail = ' Trimming ' + name + ' to ' + number(threshold) + ' per call would remove ' + number(tokens) + ' sample tokens';
+      if (Number.isFinite(amount)) {
+        scenario.sampleUsd = amount;
+        scenario.basis = 'list';
+        detail += ' (' + usd(amount) + ' at list rates)';
+      }
+      return { detail: detail + '.', scenario };
+    }
+    if (text && (long.length || h.history)) {
+      const example = trim(long, 16000, 'input', 'ordinary input');
+      suggest('long_context', 'Review long inputs',
+        long.length ? 'The largest sampled input contained ' + number(maxInput) + ' tokens including cached tokens.' + (example.detail ?? '')
+          : 'This call passes a history variable. Check whether it grows with each turn.',
+        'Measure input by turn. Keep instructions, recent messages and tool pairs. Check answer quality and include any summarization costs.',
+        long.length ? observed(long, rates) : undefined, example.scenario);
+    }
     if (h.inLoop && !tools && !features.includes('streaming') && !features.includes('dynamic_options')) suggest('batching', 'Check for independent calls',
       'A model call appears inside a loop without a visible streaming option.',
       'If each item is independent and can wait, test a batch endpoint. Compare actual rates, completion time and partial failures.');
-    if (text && (maxOutput >= 2048 || h.outputLimit >= 4096)) suggest('output', 'Check answer length',
-      maxOutput >= 2048 ? 'The largest sampled response used ' + maxOutput + ' output tokens.'
-        : 'The output limit is ' + h.outputLimit + ' tokens. Only generated tokens contribute to token usage.',
-      'Measure successful response lengths by task. Test a concise format and a lower cap, checking truncation, reasoning and tool completion.');
-    if (text && model && !tools && !features.includes('vision') && !features.includes('reasoning') && !failures &&
-        ((h.outputLimit > 0 && h.outputLimit <= 128) || (n >= 5 && maxOutput > 0 && maxOutput <= 128 && maxInput <= 2048)))
+    if (text && (large.length || h.outputLimit >= 4096)) {
+      const example = trim(large, 2048, 'output', 'output');
+      suggest('output', 'Check answer length',
+        large.length ? 'The largest sampled response used ' + number(maxOutput) + ' output tokens.' + (example.detail ?? '')
+          : 'The output limit is ' + h.outputLimit + ' tokens. Only generated tokens contribute to token usage.',
+        'Measure successful response lengths by task. Test a concise format and a lower cap, checking truncation, reasoning and tool completion.',
+        large.length ? observed(large, rates) : undefined, example.scenario);
+    }
+    if (text && model && !tools && !features.includes('vision') && !features.includes('reasoning') && !failed.length &&
+        ((h.outputLimit > 0 && h.outputLimit <= 128) || (n >= 5 && n === sampled.length && maxOutput > 0 && maxOutput <= 128 && maxInput <= 2048)))
       suggest('model_selection', 'Benchmark a smaller model',
         h.outputLimit <= 128 ? 'This call caps output at ' + h.outputLimit + ' tokens.'
           : 'All ' + n + ' sampled requests used at most 2,048 input and 128 output tokens.',
@@ -1067,6 +1323,33 @@ function insights(inventory, usage) {
   return findings;
 }
 return { insights };
+})();
+const { estimateRange, describeRange } = (() => {
+// Unknown token mix. The total price ratio is a weighted average of the
+// input/output ratios, weighted by spend at the original list rates.
+function estimateRange(row, spend = 1000) {
+  if (row.issues.length || !row.list || !row.quote || !Number.isFinite(spend) || spend <= 0) return null;
+  const buckets = row.endpoint === 'embeddings' ? ['input'] : ['input', 'output'];
+  const ratios = buckets.map(k => row.list[k] > 0 && Number.isFinite(row.quote[k]) ? row.quote[k] / row.list[k] : NaN);
+  if (!ratios.every(Number.isFinite)) return null;
+  const minCost = spend * Math.min(...ratios), maxCost = spend * Math.max(...ratios);
+  if (![minCost, maxCost].every(Number.isFinite)) return null;
+  const usd = n => Number(n.toFixed(6));
+  return { spend, minCost: usd(minCost), maxCost: usd(maxCost),
+    minSavings: usd(spend - maxCost), maxSavings: usd(spend - minCost) };
+}
+
+const money = n => Number(n.toFixed(2)).toLocaleString('en-US', { style: 'currency', currency: 'USD',
+  minimumFractionDigits: Number.isInteger(Number(n.toFixed(2))) ? 0 : 2, maximumFractionDigits: 2 });
+const range = (low, high) => money(low) === money(high) ? money(low) : money(low) + ' to ' + money(high);
+
+function describeRange({ minSavings, maxSavings }) {
+  if (maxSavings === 0 && minSavings === 0) return 'No difference';
+  if (minSavings >= 0) return range(minSavings, maxSavings) + ' less';
+  if (maxSavings <= 0) return range(-maxSavings, -minSavings) + ' more';
+  return 'From ' + money(-minSavings) + ' more to ' + money(maxSavings) + ' less, depending on token mix';
+}
+return { estimateRange, describeRange };
 })();
 const view = (function reportView() {
   const escape = value => String(value ?? '')
@@ -1097,26 +1380,52 @@ const view = (function reportView() {
       savings: (Math.abs(difference) <= Number.EPSILON * current ? 0 : difference) * scale };
   }
 
+  const cheaper = r => r.current - r.estimated > Math.max(1e-12, r.current * 1e-12);
+  function chosen(row, plan) {
+    return plan === 'all' || (plan === 'cheaper' && cheaper(row)) ||
+      (plan === 'eligible' && row.patchable === true && cheaper(row));
+  }
+
   function headline(rows, scale, sampleOnly) {
     const { current, proposed, selected, savings } = scenario(rows, scale);
     const more = savings < 0;
-    const change = more ? 'additional cost' : 'savings';
     const figure = amount(Math.abs(savings));
-    const ratio = current > 0 ? percent(Math.abs(savings) / current * 100) : null;
-    const bar = (name, value, color) => `<div class="bar-head"><span>${name}</span><strong>${amount(value)}</strong></div>
-      <div aria-hidden="true" class="track"><div class="${color}" style="width:${100 * value / (Math.max(current, proposed) || 1)}%"></div></div>`;
-    return `<div class="focus">
-        <h1>${sampleOnly ? 'Sample' : 'Monthly'} ${change}</h1>
-        <div class="figure${figure.length > 8 ? ' compact' : ''}">${figure}</div>
-        <div class="annual">${ratio && savings ? `<strong class="${more ? 'costly' : ''}">${ratio} ${more ? 'more' : 'less'}</strong>` : ''}
-          ${!savings ? 'No change in estimated cost' : sampleOnly ? 'For this sample only' :
-            amount(Math.abs(savings) * 12) + (more ? ' more' : ' saved') + ' per year'}</div>
-      </div>
-      <div class="comparison">
-        ${bar('Current cost', current, 'current')}
-        ${bar(selected === rows.length ? 'Cheaper Inference' : 'Selected plan', proposed, more ? 'increase' : 'offer')}
-        <div class="fine">${selected} of ${rows.length} priced rows switched · ${sampleOnly ? 'Sample' : 'Monthly'} USD</div>
-      </div>`;
+    const ratio = current > 0 && savings ? percent(Math.abs(savings) / current * 100) : null;
+    const title = sampleOnly ? 'Sample' : 'Estimated monthly';
+    return `<h1>${title} ${more ? 'increase' : savings ? 'savings' : 'change'}</h1>
+      <div class="figure${figure.length > 8 ? ' compact' : ''}${more ? ' costly' : !savings ? ' equal' : ''}">${figure}</div>
+      <div>${amount(current)} → ${amount(proposed)}${ratio ? ' · ' + ratio + (more ? ' more' : ' less') : ''}</div>
+      <p class="fine">${selected} of ${rows.length} priced routes selected · ${!savings ? 'No change in estimated cost' :
+        sampleOnly ? 'For this sample only' : amount(Math.abs(savings) * 12) + (more ? ' more' : ' saved') + ' per year'}</p>`;
+  }
+
+  function planCost(rows, plan, scale = 1) {
+    return amount(scale * rows.reduce((sum, row) => sum + (chosen(row, plan) ? row.estimated : row.current), 0));
+  }
+
+  function plans(rows, preset) {
+    const choices = [['cheaper', 'Cheaper only'], ['all', 'Switch all'], ['none', 'Keep all']];
+    if (preset === 'eligible') choices.unshift(['eligible', 'Eligible changes']);
+    return choices.map(([plan, label]) =>
+      `<button data-plan="${plan}" aria-pressed="${plan === preset}">${label}<strong>${planCost(rows, plan)}</strong></button>`
+    ).join('');
+  }
+
+  function estimateMarkup(row, quote, description, source) {
+    const low = amount(quote.minCost), high = amount(quote.maxCost);
+    return `<div class="report">
+      <section class="hero">
+        <div><h1>Estimated monthly change</h1>
+          <div class="figure compact${quote.minSavings < 0 ? ' costly' : ''}">${escape(description)}</div>
+          <code>${model(row)}</code>
+        </div>
+        <div class="range">
+          <p>Monthly list spend <b>${amount(quote.spend)}</b></p>
+          <p>Cheaper Inference <b>${low === high ? low : low + ' to ' + high}</b></p>
+        </div>
+      </section>
+      <p class="notice"><b>List price scenario only.</b> The range covers different mixes of uncached input and output at standard rates. Use token counts to account for discounts and caching. Check app compatibility separately.</p>
+      ${rates(row)}<footer>Prices from ${escape(source)} · USD base rates</footer></div>`;
   }
 
   function coverage(report, rows) {
@@ -1159,20 +1468,31 @@ const view = (function reportView() {
     const difference = (row.current - row.estimated) * scale;
     return `<span data-label="Current">${amount(row.current * scale)}</span>
       <span data-label="Offer">${amount(row.estimated * scale)}</span>
-      <span data-label="Difference" class="${difference > 0 ? 'positive' : difference < 0 ? 'negative' : ''}">${!difference ? 'Same' :
+      <span data-label="If moved" class="${difference > 0 ? 'positive' : difference < 0 ? 'negative' : ''}">${!difference ? 'Same' :
         amount(Math.abs(difference)) + (difference > 0 ? ' less' : ' more')}</span>`;
   }
 
-  function route(row, i) {
-    const detail = [meta(row), row.basis === 'reported' ? 'Reported' : 'List price',
-      row.priceOnly ? 'Price only' : ''].filter(Boolean).join(' · ');
-    return `<div class="route" data-current="${row.current}" data-estimated="${row.estimated}">
-      <details><summary><b>${model(row)}</b><small>${detail}</small></summary>
+  function reportedLocation(row) {
+    return row.usagePath ? escape(row.usagePath) + (row.usageLine == null ? '' : ':' + escape(row.usageLine)) : '';
+  }
+
+  function route(row, i, preset, audited) {
+    const calls = row.calls ?? [];
+    const site = calls.length === 1 && row.attribution !== 'ambiguous' ? calls[0] : null;
+    const supplied = !site && reportedLocation(row);
+    const label = site ? escape(site.path) + ':' + escape(site.line) : (supplied || model(row));
+    const detail = [site || supplied ? model(row) : '', meta(row), row.basis === 'reported' ? 'Reported' : 'List price',
+      supplied ? 'Path from export' : '',
+      row.priceOnly ? 'Price only' : '', row.attribution === 'ambiguous' ? 'Attribution uncertain' : '',
+      calls.some(c => c.switchable) ? 'Switch already installed' :
+        audited && cheaper(row) ? (row.patchable ? 'Eligible for preview' : 'No eligible patch') : ''].filter(Boolean).join(' · ');
+    return `<div class="route" data-patchable="${Number(row.patchable === true)}" data-current="${row.current}" data-estimated="${row.estimated}">
+      <details><summary><b>${label}</b><small>${detail}</small></summary>
         ${row.catalogId && row.model !== row.catalogId ? `<p>Listed as <code>${escape(row.catalogId)}</code></p>` : ''}
-        ${rates(row)}${locations(row.calls)}
+        ${rates(row)}${locations(calls)}
       </details>
       <div class="cells">${rowCosts(row, 1)}</div>
-      <label class="switch"><input type="checkbox" role="switch" checked aria-label="Switch ${model(row)}${meta(row) ? ' ' + meta(row) : ''}, row ${i + 1}">
+      <label class="switch"><input type="checkbox" role="switch"${chosen(row, preset) ? ' checked' : ''} aria-label="Switch ${label}${meta(row) ? ' ' + meta(row) : ''}, row ${i + 1}">
         <span aria-hidden="true"></span></label>
     </div>`;
   }
@@ -1182,6 +1502,7 @@ const view = (function reportView() {
       row.hasUsage ? 'Verify pricing and compatibility.' : 'Add token counts to estimate costs.';
     return `<article><div class="split"><b>${model(row)} ${meta(row)}</b>
       ${Number.isFinite(row.current) ? '<strong>' + amount(row.current) + ' current cost</strong>' : ''}</div>
+      ${row.usagePath && !row.calls?.length ? `<p class="fine">Path from export · <code>${reportedLocation(row)}</code></p>` : ''}
       <p>${reasons}</p>${rates(row)}${locations(row.calls)}</article>`;
   }
 
@@ -1195,17 +1516,33 @@ const view = (function reportView() {
     const warnings = (report.warnings ?? []).map(w => `<p class="notice">${escape(w)}</p>`).join('');
     const unverified = rows.some(r => r.priceOnly);
     const period = sample ? 'Sample' : 'Monthly';
-    const controls = rows.length ? `<section class="planner" data-sample="${Number(sample)}">
-      <div class="hero" aria-live="polite">${headline(rows, 1, sample)}</div>
-      ${coverage(report, rows)}
-      ${unverified ? '<p class="notice"><b>Price comparison only.</b> Some calls have no verified code match. Check endpoints and required features before switching.</p>' : ''}
-      <div class="split plan-title"><h2>Choose what to switch</h2>
-        <div class="group hide-print"><button data-plan="all" aria-pressed="true">Switch all</button><button data-plan="cheaper" aria-pressed="false">Cheaper only</button><button data-plan="none" aria-pressed="false">Keep all</button></div>
+    const audited = Boolean(report.plan);
+    const restricted = audited && rows.some(r => cheaper(r) && !r.patchable);
+    const eligible = audited && rows.some(r => chosen(r, 'eligible'));
+    const preset = restricted ? (eligible ? 'eligible' : 'none') : rows.some(cheaper) ? 'cheaper' : 'none';
+    const recommended = rows.map(row => ({ ...row, selected: chosen(row, preset) }));
+    const uncertain = rows.some(r => r.attribution === 'ambiguous');
+    const mixed = rows.some(cheaper) && rows.some(r => r.estimated > r.current);
+    const controls = rows.length ? `<section class="planner" data-preset="${preset}" data-sample="${Number(sample)}" data-demo="${Number(!!report.demo)}"
+        data-basis="${new Set(rows.map(r => r.basis)).size > 1 ? 'mixed' : rows[0].basis === 'reported' ? 'reported' : 'list'}"
+        data-excluded="${excluded.filter(row => row.hasUsage).length}" data-days="${Number(report.days) || 0}">
+      <div class="hero">
+        <div class="stat" aria-live="polite" aria-atomic="true">${headline(recommended, 1, sample)}</div>
+        <div class="plans" role="group" aria-label="${period} cost by scenario">${plans(rows, preset)}</div>
       </div>
-      <p class="fine">${period} costs per row. Open a model to see rates and call sites. Changes here only affect this estimate.</p>
+      ${coverage(report, rows)}
+      ${unverified || uncertain ? `<p class="notice"><b>${unverified ? 'Price comparison only.' : 'Attribution uncertain.'}</b> Some routes lack a verified code match. Paths from an export are user-supplied. Check routing, endpoints and features before switching.</p>` : ''}
+      <div class="split plan-title"><h2>Compare routes</h2>
+        <button type="button" data-summary class="hide-print">Download cost summary ↓</button>
+      </div>
+      <p class="fine">${period} costs in USD. Open a route for details. Switches only change this estimate.</p>
+      ${restricted ? `<p class="reason">${eligible ? 'The default plan includes only routes eligible for a code preview.' :
+        'No cheaper route is eligible for an automatic patch. Keep the current setup while you verify the routes.'} The cheaper-only scenario assumes each route can move separately.</p>` :
+        mixed ? '<p class="reason">The cheaper-only estimate assumes you can route traffic separately. Keep routes with a lower current price where they are.</p>' :
+        !rows.some(cheaper) ? '<p class="reason">Keep your current provider at these rates. None of the priced routes would cost less.</p>' : ''}
       <div class="routes">
-        <div class="route labels"><span>Model</span><span>Current</span><span>Offer</span><span>Difference</span><span>Switch</span></div>
-        ${rows.map(route).join('')}
+        <div class="route labels"><span>Call site or model</span><span>Current</span><span>Offer</span><span>If moved</span><span>Switch</span></div>
+        ${rows.map((r, i) => route(r, i, preset, audited)).join('')}
       </div>
       ${sample ? '' : `<div class="volume">
         <label for="volume">Usage volume <output for="volume">100%</output></label>
@@ -1217,22 +1554,61 @@ const view = (function reportView() {
       <p>${report.rows?.length ? 'Review the models below to complete your estimate.' :
         'Check your model IDs, pricing data and token counts.'}</p></section>`;
     return `<div class="report">
-      ${report.demo ? '<p class="notice"><b>Illustrative example.</b> Usage and prices are fictional.</p>' : ''}
+      ${report.demo ? '<p class="notice"><b>Illustrative example.</b> Fictional calls, usage and prices. No traffic is sent.</p>' : ''}
       ${controls}${warnings}
-      ${report.benchmark?.model && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(report.benchmark.model) ?
-        `<section class="hide-print"><a href="https://www.cheaperinference.com/agent/benchmark?model=${encodeURIComponent(report.benchmark.model)}" rel="noreferrer noopener" target="_blank">Check trial availability for ${escape(report.benchmark.model)} ↗</a>
-        <p>Test chat, streaming and tool calls with sample prompts after browser approval.</p></section>` : ''}
+      ${report.local && !report.anonymous && report.plan?.skipped?.length ? `<details class="skipped"><summary>Why some files were skipped (${report.plan.skipped.length})</summary>
+        ${report.plan.skipped.map(item => `<p><code>${escape(item.path)}</code> ${escape(item.reason)}</p>`).join('')}</details>` : ''}
+      ${report.local && !report.anonymous && (rows.some(cheaper) || report.benchmark?.model) ? `<section class="next">
+        <h2>Test before switching</h2>
+        <p>Check which calls can move independently. Compare quality, latency, tools and streaming on a small sample.</p>
+        <div class="next-actions">
+          ${eligible || (!audited && rows.some(r => !r.priceOnly && cheaper(r))) ? '<details><summary>Preview a change</summary><p>Run <code>reduce-ai-costs save</code> in the project with the same usage, period and catalog options. This checks patch eligibility and shows the diff without editing files. Price comparisons alone cannot justify a switch.</p></details>' : ''}
+          ${!eligible && !rows.some(r => !r.priceOnly && cheaper(r)) ? '<details><summary>Check your code</summary><p>Run <code>reduce-ai-costs --usage FILE</code> with your own billing export from the project folder. A price alone cannot establish compatibility or eligibility for a change.</p></details>' : ''}
+          ${report.benchmark?.model && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(report.benchmark.model) ?
+            `<a href="https://www.cheaperinference.com/agent/benchmark?model=${encodeURIComponent(report.benchmark.model)}" rel="noreferrer noopener" target="_blank">Check trial availability for ${escape(report.benchmark.model)} ↗</a>` : ''}
+        </div>
+        <p class="fine">Live tests need separate approval and may incur charges.${report.benchmark?.model ? ' The trial uses fixed sample prompts only.' : ''}</p>
+      </section>` : ''}
       ${excluded.length ? `<section><h2>${rows.length ? 'Outside the estimate' : 'Models to review'} <small>${excluded.length}</small></h2>${excluded.map(skipped).join('')}</section>` : ''}
       ${report.calls?.length ? `<section><h2>Detected calls</h2>${report.calls.map(c => '<article><b>' + model(c) + '</b>' + locations([c]) + '</article>').join('')}</section>` : ''}
-      ${insights.length ? `<section><h2>${findingsTitle} <small>${insights.length}</small></h2>${insights.map(item =>
+      ${insights.length ? `<section><h2>${findingsTitle} <small>${insights.length}</small></h2>
+        <p class="fine">These experiments may overlap. Their potential savings are excluded from the routing estimate.</p>${insights.map(item =>
         `<article><div class="kicker">${escape(String(item.category ?? '').replaceAll('_', ' '))}</div><h3>${escape(item.title)}</h3>
         <p>${escape(item.detail)}</p><p><b>${escape(item.action)}</b></p>
-        <code>${escape(item.path)}${item.path && item.line != null ? ':' + escape(item.line) : ''} ${escape(item.model)}</code></article>`).join('')}</section>` : ''}
-      ${rows.length ? `<section><h2>Before you switch</h2><article>
-        <p>${rows.some(r => r.savings > 0) ? 'Test a representative sample on the routes that save money. Check tool calls, streaming, output quality and latency against your current setup.' : 'None of the compared routes lowers costs at these rates. Keep your current provider for this traffic.'}</p>
-        <p>Confirm cache pricing, context limits, service tiers and data requirements. Live tests may incur charges.</p></article></section>` : ''}
-      <footer>${report.source ? 'Prices from ' + escape(report.source) + ' · USD base rates' : 'Pricing unavailable'}
-        ${report.files > 0 ? ' · ' + escape(report.files) + (report.files === 1 ? ' source file scanned' : ' source files scanned') : ''}</footer></div>`;
+        <code>${escape(item.path)}${item.path && item.line != null ? ':' + escape(item.line) : ''} ${escape(item.model)}</code>
+        ${item.diff ? `<details class="experiment"><summary>Example only · review the change</summary><pre><code>${String(item.diff).split('\n').map(escape).join('\n')}</code></pre></details>` : ''}</article>`).join('')}</section>` : ''}
+      <footer>${report.anonymous ? 'Summary of quoted rates · USD' : report.source ? 'Prices from ' + escape(report.source) + ' · USD base rates' : 'Pricing unavailable'}
+        ${!report.demo && report.files > 0 ? ' · ' + escape(report.files) + (report.files === 1 ? ' source file scanned' : ' source files scanned') : ''}</footer></div>`;
+  }
+
+  // Only download on an explicit click. The summary deliberately uses
+  // numeric totals and known labels, never arbitrary text from the report.
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function summary(rows, scale, data) {
+    const plan = scenario(rows, scale);
+    const basis = data.basis === 'reported' ? 'Reported costs' :
+      data.basis === 'list' ? 'Reference list prices' : 'Reported costs and reference list prices';
+    const days = Number(data.days);
+    const usd = value => amount(value).replace('&lt;', '<');
+    return [
+      'Reduce AI Costs · ' + (data.demo === '1' ? 'Illustrative example · ' : '') +
+        (data.sample === '1' ? 'Sample only' : days ? days + ' days projected to 30' : 'Monthly estimate'),
+      basis + ' · ' + Math.round(scale * 100) + '% volume · USD',
+      'Current cost ' + usd(plan.current),
+      'Selected plan ' + usd(plan.proposed),
+      (plan.savings < 0 ? 'Estimated increase ' : 'Estimated savings ') + usd(Math.abs(plan.savings)),
+      plan.selected + ' of ' + rows.length + ' priced routes selected. ' + Number(data.excluded || 0) + ' usage groups excluded.',
+      'Compared traffic only. Confirm that the selected routes can be separated and tested in your app.',
+      '',
+    ].join('\n');
   }
 
   function activate(root) {
@@ -1244,27 +1620,34 @@ const view = (function reportView() {
     const presets = planner.querySelectorAll('[data-plan]');
     const readRows = () => routes.map(el => ({
       current: Number(el.dataset.current), estimated: Number(el.dataset.estimated),
-      selected: el.querySelector('input').checked,
+      selected: el.querySelector('input').checked, patchable: el.dataset.patchable === '1',
     }));
+    const volume = () => slider ? Number(slider.value) / 100 : 1;
+    planner.querySelector('[data-summary]').onclick = () =>
+      download('ai-cost-summary.txt', summary(readRows(), volume(), planner.dataset), 'text/plain;charset=utf-8');
     function update(preset) {
       const rows = readRows();
-      const scale = slider ? Number(slider.value) / 100 : 1;
+      const scale = volume();
       if (slider) planner.querySelector('output').textContent = slider.value + '%';
-      planner.querySelector('.hero').innerHTML = headline(rows, scale, sample);
+      planner.querySelector('.stat').innerHTML = headline(rows, scale, sample);
       routes.forEach((el, i) => {
         el.querySelector('.cells').innerHTML = rowCosts(rows[i], scale);
       });
-      for (const button of presets) button.setAttribute('aria-pressed', String(button.dataset.plan === preset));
+      for (const button of presets) {
+        button.setAttribute('aria-pressed', String(button.dataset.plan === preset));
+        button.querySelector('strong').innerHTML = planCost(rows, button.dataset.plan, scale);
+      }
     }
-    let preset = 'all';
-    for (const button of presets) button.onclick = () => {
-      preset = button.dataset.plan;
-      routes.forEach(el => {
-        el.querySelector('input').checked = preset === 'all' ||
-          (preset === 'cheaper' && Number(el.dataset.current) > Number(el.dataset.estimated));
+    let preset = planner.dataset.preset;
+    function select(plan) {
+      preset = plan;
+      const rows = readRows();
+      routes.forEach((el, i) => {
+        el.querySelector('input').checked = chosen(rows[i], plan);
       });
       update(preset);
-    };
+    }
+    for (const button of presets) button.onclick = () => select(button.dataset.plan);
     for (const el of routes) el.querySelector('input').onchange = () => {
       preset = null;
       update(preset);
@@ -1276,18 +1659,18 @@ const view = (function reportView() {
         update(preset);
       };
     }
-    update(preset);
+    select(preset);
   }
-  return { markup, activate, scenario };
+  return { markup, activate, scenario, estimateMarkup, download, summary };
 })();
-(function startCalculator({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, view, demo }) {
+(function startCalculator({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, estimateRange, describeRange, view, demo }) {
   const get = id => document.getElementById(id);
   const form = get('calculator');
   const nav = document.querySelector('nav');
-  const panels = ['manual', 'file', 'paste', 'import-settings'];
+  const panels = ['spend', 'manual', 'file', 'paste', 'import-settings'];
   const modes = form.querySelectorAll('[data-mode]');
   const catalogURL = 'https://api.cheaperinference.com/public/models';
-  let mode = 'manual';
+  let mode = 'spend';
 
   function addRow(focus) {
     const row = get('usage-row').content.firstElementChild.cloneNode(true);
@@ -1304,9 +1687,10 @@ const view = (function reportView() {
     get('error').hidden = true;
     for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     for (const panel of panels) {
-      const active = panel === mode || (panel === 'import-settings' && mode !== 'manual');
+      const active = panel === mode || (panel === 'import-settings' && (mode === 'paste' || mode === 'file'));
       get(panel).hidden = get(panel).disabled = !active;
     }
+    get('days-field').hidden = get('days').disabled = mode === 'spend';
     get('period').textContent = mode === 'manual'
       ? 'Totals default to one month. Enter the number of days to project a shorter period to 30 days.'
       : 'Uses the period in your file. Without one, totals are monthly and request logs are sample only. Enter days for a 30-day projection.';
@@ -1357,18 +1741,25 @@ const view = (function reportView() {
     }
   }
 
-  function showReport(usage, { catalog, headers, source }, illustrative = false) {
-    const inventory = { calls: [], sdks: [], files: 0, warnings: [] };
-    const report = compare(inventory, catalog, usage);
-    report.insights = insights(inventory, usage);
+  const emptyInventory = { calls: [], sdks: [], files: 0, warnings: [] };
+
+  function display(html, { usage, trial, cheaper, illustrative = false }) {
     const root = get('results');
-    root.innerHTML = view.markup({ ...report, source, demo: illustrative });
+    root.innerHTML = html;
     view.activate(root);
     nav.hidden = root.hidden = get('follow-up').hidden = false;
-    get('test-guide').hidden = !report.rows.some(r => r.savings > 0);
-    const trial = benchmarkOffer(headers, catalog, report.rows);
+    get('example-actions').hidden = !illustrative;
+    get('app-actions').hidden = illustrative;
+    get('edit').textContent = illustrative ? 'Compare my costs' : 'Edit usage';
+    get('handoff').hidden = !usage;
+    get('code-scan').hidden = !!usage;
+    get('local-catalog').hidden = get('source').value !== 'local';
+    get('download-usage').onclick = usage ? () =>
+      view.download('ai-usage.json', JSON.stringify(usage) + '\n', 'application/json') : null;
+    get('preview').open = false;
+    get('preview').hidden = get('test-guide').hidden = !cheaper;
     const credit = get('credit');
-    credit.hidden = !trial;
+    credit.hidden = get('approval').hidden = !trial;
     if (trial) {
       credit.href = trial.browser_url;
       credit.textContent = 'Test ' + trial.model + ' with $1 in free credit if eligible ↗';
@@ -1381,6 +1772,49 @@ const view = (function reportView() {
     window.scrollTo(0, 0);
   }
 
+  function showReport(usage, { catalog, headers, source }, inventory = emptyInventory) {
+    const illustrative = inventory !== emptyInventory;
+    const report = compare(inventory, catalog, usage);
+    report.insights = insights(inventory, usage, report.rows);
+    const ambiguousBill = report.rows.some(row => row.issues.some(issue => issue.startsWith('Ambiguous cost_usd')));
+    if (ambiguousBill) report.warnings.push(
+      'Some charges need confirmation. Choose Edit usage and select the provider under Export format, or use current_usd for billed token charges.');
+    display(view.markup({ ...report, source, demo: illustrative }), {
+      usage: illustrative || ambiguousBill ? undefined : usage, illustrative,
+      cheaper: report.rows.some(r => r.savings > 0),
+      trial: benchmarkOffer(headers, catalog, report.rows),
+    });
+  }
+
+  async function showEstimate() {
+    const spend = get('spend-amount').value;
+    if (!/^\d{1,12}(?:\.\d{1,6})?$/.test(spend) || !(Number(spend) > 0))
+      throw new Error('Enter a positive monthly list price in USD.');
+    // Probe rate availability with one input token, just as the CLI does.
+    // Never show that probe as actual usage or include it in a download.
+    const probe = validateUsage({ models: [{ model: get('spend-model').value.trim(), input: 1, output: 0 }] });
+    const { catalog, headers, source } = await readCatalog();
+    const [row] = compare(emptyInventory, catalog, probe).rows;
+    const quote = estimateRange(row, Number(spend));
+    if (!quote) throw new Error('Could not verify input and output prices. Check the model ID or enter your token totals.');
+    display(view.estimateMarkup(row, quote, describeRange(quote), source), {
+      cheaper: quote.minSavings > 0,
+      trial: quote.minSavings > 0 ? benchmarkOffer(headers, catalog, [{ ...row, hasUsage: false }]) : undefined,
+    });
+  }
+
+  function showExample() {
+    const model = 'gpt-5.4-mini';
+    const calls = [['support.py', 6], ['checkout.py', 8]].map(([path, line]) =>
+      ({ path, line, provider: 'openai', sdk: 'openai', endpoint: 'chat', features: ['streaming', 'tools'], model }));
+    const models = [
+      { model, path: 'support.py', input: 1600000000, output: 400000000, current_usd: 3000 },
+      { model, path: 'checkout.py', input: 4800000000, output: 1600000000, current_usd: 6000 },
+    ];
+    showReport({ models }, { catalog: demo.catalog, source: 'Illustrative example' },
+      { calls, files: 2, sdks: ['openai'], warnings: [] });
+  }
+
   addRow(false);
   for (const button of modes) button.onclick = () => selectMode(button.dataset.mode);
   get('add').onclick = () => addRow(true);
@@ -1390,14 +1824,19 @@ const view = (function reportView() {
     get('live-info').hidden = !live;
   };
   get('source').onchange();
-  get('demo').onclick = () => showReport(demo.usage, { catalog: demo.catalog, source: 'Illustrative example' }, true);
+  selectMode(mode);
+  get('demo').onclick = showExample;
   get('edit').onclick = () => {
+    if (window.location?.hash === '#example') window.location.hash = '';
+    get('download-usage').onclick = null;
     get('editor').hidden = false;
     nav.hidden = get('results').hidden = get('follow-up').hidden = true;
     get('results').replaceChildren();
     window.scrollTo(0, 0);
     form.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
   };
+  get('my-costs').onclick = get('edit').onclick;
+  if (window.location?.hash === '#example') showExample();
   get('print').onclick = () => window.print();
 
   form.onsubmit = async event => {
@@ -1410,6 +1849,7 @@ const view = (function reportView() {
     button.textContent = 'Comparing…';
     form.inert = true;
     try {
+      if (mode === 'spend') return await showEstimate();
       const usage = validateUsage(await readUsage());
       const pricing = await readCatalog();
       showReport(usage, pricing);
@@ -1422,5 +1862,5 @@ const view = (function reportView() {
       get('demo').disabled = button.disabled = false;
     }
   };
-})({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, view, demo: {"usage":{"models":[{"model":"gpt-5.4-mini","input":4800000000,"output":1600000000,"current_usd":10800}]},"catalog":{"models":[{"id":"gpt-5.4-mini","provider_name":"OpenAI","model_type":"text","supported_endpoints":["/v1/chat/completions"],"supports_streaming":true,"features":["tool-use"],"input_per_million":"0.525","output_per_million":"3.15","reference_input_per_million":"0.75","reference_output_per_million":"4.50"}]}} });</script>
+})({ normalizeUsage, validateUsage, compare, insights, benchmarkOffer, estimateRange, describeRange, view, demo: {"catalog":{"models":[{"id":"gpt-5.4-mini","provider_name":"OpenAI","model_type":"text","supported_endpoints":["/v1/chat/completions"],"supports_streaming":true,"features":["tool-use"],"input_per_million":"0.525","output_per_million":"3.15","reference_input_per_million":"0.75","reference_output_per_million":"4.50"}]}} });</script>
 </body></html>

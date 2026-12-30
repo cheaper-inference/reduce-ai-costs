@@ -122,3 +122,19 @@ test('a failed, oversized, stale or unattributed row blocks the whole client', a
   }
   assert.equal(await read(), client);
 });
+
+test('save can use a model map to rule out an unrelated caller but never patches a mapped expression', async t => {
+  const { write, json, run, read } = await setup(t);
+  const dynamic = client.replace('model:"gpt-5.4-mini"', 'model:process.env.MODEL');
+  await write('other.ts', dynamic);
+  await write('data.json', { models: [row] });
+  const args = ['save', ...use, '--model-map', 'map.json'];
+  assert.deepEqual(json('save', ...use).candidates, []);
+  await write('map.json', { MODEL: model });
+  assert.deepEqual(json(...args).candidates, []);
+  assert.equal(run(...args, ...apply).status, 1);
+  await write('map.json', { MODEL: 'gpt-other' });
+  assert.deepEqual(json(...args).candidates.map(c => c.path), ['app.mjs']);
+  assert.equal(json(...args, ...apply).applied, 'app.mjs');
+  assert.equal(await read('other.ts'), dynamic);
+});

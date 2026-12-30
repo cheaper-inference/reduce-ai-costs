@@ -1,5 +1,5 @@
 export interface UsageStats {
-  /** Completed, token-bearing requests written to the file. */
+  /** Records written, including observed failures in verification mode. */
   recorded: number;
   /** Observed results without eligible usage or a direct route. */
   skipped: number;
@@ -30,4 +30,10 @@ export type TrackableClient =
  * Record token counts for one OpenAI or Anthropic server SDK client.
  * The file defaults to ai-usage.jsonl in the working directory.
  */
-export function trackUsage(client: TrackableClient, options?: { file?: string }): UsageTracker;
+export function trackUsage(client: TrackableClient, options?: {
+  file?: string;
+  /** Include a public, project-relative JS or TS call site to distinguish routes. */
+  path?: string;
+  /** Record outcomes and latency, including the dedicated Cheaper Inference pilot. */
+  verify?: boolean;
+}): UsageTracker;

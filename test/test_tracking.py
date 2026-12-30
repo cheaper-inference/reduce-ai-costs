@@ -134,6 +134,47 @@ class TrackerTests(unittest.TestCase):
         self.assertIs(raised.exception, problem)
         self.assertFalse(self.file.exists())
 
+    def test_pilot_verification_is_opt_in_and_preserves_errors(self):
+        def create(**kwargs):
+            if kwargs.get("fail"):
+                raise RuntimeError("private failure")
+            return answer(prompt_tokens_details=None)
+        api = client(create)
+        api.base_url = "https://api.cheaperinference.com/v1"
+        with self.assertRaises(ValueError):
+            track_usage(api, path="../private.py")
+        tracker = track_usage(api, file=self.file, path="src/chat.py", verify=True)
+        with self.assertRaises(ValueError):
+            track_usage(api, file=self.file)
+        api.chat.completions.create(model=self.model)
+        with self.assertRaisesRegex(RuntimeError, "private failure"):
+            api.chat.completions.create(model=self.model, fail=True)
+        self.assertEqual(tracker.stats()["recorded"], 2)
+        self.assertNotIn("private", self.file.read_text())
+        one, two = self.rows()
+        self.assertTrue(one["success"])
+        self.assertNotIn("cache_read", one["usage"])
+        self.assertFalse(two["success"])
+        for row in (one, two):
+            self.assertGreaterEqual(row["latency_ms"], 0)
+            self.assertEqual(row["provider"], "cheaper-inference")
+            self.assertEqual(row["path"], "src/chat.py")
+
+    def test_verify_async_failure_and_cache_zero(self):
+        async def create(**kwargs):
+            if kwargs.get("fail"):
+                raise RuntimeError("private failure")
+            return answer(prompt_tokens_details=Obj(cached_tokens=0))
+        async def run():
+            api = client(create)
+            track_usage(api, file=self.file, verify=True)
+            await api.chat.completions.create(model=self.model)
+            with self.assertRaisesRegex(RuntimeError, "private failure"):
+                await api.chat.completions.create(model=self.model, fail=True)
+        asyncio.run(run())
+        self.assertEqual(self.rows()[0]["usage"]["cache_read"], 0)
+        self.assertFalse(self.rows()[1]["success"])
+
     def test_unsafe_files_drop_without_breaking_application(self):
         target = self.home / "original.jsonl"
         target.write_text("do not touch")

@@ -14,11 +14,11 @@ const catalog = { models: [{
   reference_input_per_million: '2', reference_output_per_million: '6',
 }] };
 
-async function app(t) {
+async function app(t, direct = false) {
   const cwd = await mkdtemp(join(tmpdir(), 'cost-cli-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   await writeFile(join(cwd, 'client.py'), `from openai import OpenAI
-api = OpenAI(api_key="private-credentials")
+api = OpenAI(${direct ? '' : 'api_key="private-credentials"'})
 api.responses.create(model='example', input="private-question", stream=True,
   tools=[{"type":"function","name":"lookup"}])`);
   await writeFile(join(cwd, 'rates.json'), JSON.stringify(catalog));
@@ -94,6 +94,13 @@ test('an eligible live catalog offers a fixed-prompt benchmark for a saving mode
   assert.equal(JSON.parse(run(args, mock(rates, 'https://other.example/')).stdout).benchmark, undefined);
   assert.equal(JSON.parse(run(args, mock(catalog.models[0])).stdout).benchmark, undefined);
   assert.equal(JSON.parse(run(args, mock({ ...rates, input_per_million: 9 })).stdout).benchmark, undefined);
+  const direct = await app(t, true);
+  const preview = direct(['--usage', '-'], mock(rates));
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Preview "client.py"/);
+  assert.match(preview.stdout, /reduce-ai-costs save/);
+  assert.match(preview.stdout, /\$1 in benchmark credit/);
+  assert.match(preview.stdout, /benchmark\?model=example/);
   const snapshot = run(['--catalog', '-', '--json'], '() => process.exit(9)', {
     headers: { 'X-CI-Agent-Benchmark': advertised }, models: [rates], benchmark: { available: true },
   });

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { compare } from '../skills/reduce-ai-costs/scripts/compare.mjs';
 import { connectUsage } from '../skills/reduce-ai-costs/scripts/connect.mjs';
 
 const openai = {
@@ -147,7 +148,7 @@ test('Langfuse reads exact model usage without prompt-bearing fields or estimate
   const calls = stub(t, ({ startTime }, i) => response({ data: i === 1 ? [] : [{ ...observation, startTime }],
     meta: { cursor: i === 1 ? 'next+page==' : null } }));
   const usage = await connectUsage('langfuse', 7, 'us:demo:openai/gpt-4.1');
-  assert.deepEqual(usage, { days: 7, models: [{ model: 'openai/gpt-4.1', input: 300, output: 80, cache_read: 50 }] });
+  assert.deepEqual(usage, { days: 7, requests: [{ model: 'openai/gpt-4.1', input: 300, output: 80, cache_read: 50 }] });
   assert.equal(calls.length, 2);
   assert.equal(calls[1].url.searchParams.get('cursor'), 'next+page==');
   for (const { url, options } of calls) {
@@ -188,4 +189,26 @@ test('drops provider errors and refuses mixed projects, partial reports and loop
   });
   for (mode of ['network', 'HTTP', 'bad', 'scope', 'partial', 'loop'])
     await assert.rejects(connectUsage('openai', mode === 'scope' ? 1 : 2, 'proj_demo'), e => !e.message.includes('private'));
+});
+
+test('Langfuse retains failed generations and checks each request against pricing limits', async t => {
+  stub(t, ({ startTime }) => response({ data: [
+    { ...observation, startTime, id: 'good', usageDetails: { input: 100, output: 30 } },
+    { ...observation, startTime, id: 'error', level: 'ERROR', usageDetails: { input: 20, output: 10 } },
+    { ...observation, startTime, id: 'too-long', usageDetails: { input: 201, output: 10 } },
+    { ...observation, startTime, id: 'empty', level: 'ERROR', usageDetails: { input: 0, output: 0 } },
+  ], meta: {} }));
+  const usage = await connectUsage('langfuse', 1, 'us:demo:sample');
+  assert.equal(usage.requests.length, 4);
+  assert.equal(usage.requests[1].success, false);
+  assert.doesNotMatch(JSON.stringify(usage), /private|error|too-long|good|999/);
+  const report = compare({ files: 0, calls: [], sdks: [], warnings: [] }, { models: [{
+    id: 'sample', model_type: 'text', input_token_price_threshold: 200,
+    reference_input_per_million: 2, reference_output_per_million: 4, input_per_million: 1, output_per_million: 2,
+  }] }, usage);
+  assert.equal(report.coverage.requests, 4);
+  assert.equal(report.coverage.comparedRequests, 1);
+  assert.equal(report.totals.current, 320 * 30 / 1e6);
+  assert.equal(report.rows.find(row => row.issues.includes('failed request')).requests, 2);
+  assert.ok(report.rows.some(row => row.issues.includes('request crosses the base pricing tier')));
 });

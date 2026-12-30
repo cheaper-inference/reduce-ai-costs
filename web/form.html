@@ -10,14 +10,22 @@
   <noscript>Enable JavaScript to calculate prices locally in this browser.</noscript>
   <form id="calculator" autocomplete="off">
     <div class="split">
-      <h2>Your token usage</h2>
+      <h2>Compare your costs</h2>
       <div class="group" aria-label="Usage input method" role="group">
-        <button type="button" data-mode="manual" aria-pressed="true">Enter totals</button>
+        <button type="button" data-mode="spend" aria-pressed="true">Monthly spend</button>
+        <button type="button" data-mode="manual" aria-pressed="false">Enter totals</button>
         <button type="button" data-mode="file" aria-pressed="false">Open file</button>
         <button type="button" data-mode="paste" aria-pressed="false">Paste data</button>
       </div>
     </div>
-    <fieldset id="manual">
+    <fieldset id="spend">
+      <div class="inputs">
+        <label>Model ID<input id="spend-model" required maxlength="150" spellcheck="false" placeholder="gpt-5.4-mini"></label>
+        <label>Monthly list spend (USD)<input id="spend-amount" required type="number" min="0.000001" max="999999999999.999999" step="any" placeholder="1000"></label>
+      </div>
+      <p class="fine">Estimate a range for one model at standard rates. For caching or discounted pricing, enter token totals or open your bill.</p>
+    </fieldset>
+    <fieldset id="manual" hidden disabled>
       <p class="fine">Use one row per model. Exclude cached tokens from ordinary input. Leave cost blank to compare list prices.</p>
       <div id="entries"></div>
       <template id="usage-row">
@@ -58,7 +66,7 @@
       <p class="fine">Open a CSV, JSON or JSONL export with model IDs and token counts. Keep keys and prompts out of the data.</p>
     </fieldset>
     <div class="settings">
-      <div>
+      <div hidden id="days-field">
         <label>Days covered <span class="fine">(optional)</span>
           <input id="days" type="number" min="1" step="1" placeholder="Automatic">
         </label>
@@ -85,12 +93,49 @@
 </div>
 <div id="results" hidden tabindex="-1"></div>
 <section hidden id="follow-up" class="hide-print">
-  <h2>Check your application</h2>
-  <p>Run this command in your project folder with Node.js 18.3+ and npm to check model calls, SDKs and required features. Your code stays on your computer. The only audit request downloads the public price list.</p>
-  <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v{{version}} --no-discover</code></pre>
-  <div class="next-links">
-    <a href="https://github.com/cheaper-inference/reduce-ai-costs#compare-your-own-bill" rel="noopener noreferrer" target="_blank">Compare with your code ↗</a>
-    <a id="test-guide" href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/benchmark.md" rel="noopener noreferrer" target="_blank">Plan a benchmark ↗</a>
-    <a id="credit" hidden rel="noopener noreferrer" target="_blank"></a>
+  <div id="example-actions" hidden>
+    <h2>Test the support route first</h2>
+    <p>Checkout already costs less than the offer. Its reported charge is $6,000, below the $10,800 list price. Compare the same two routes with your own usage, or inspect this example.</p>
+    <div class="next-actions">
+      <button type="button" class="primary" id="my-costs">Compare my costs →</button>
+      <details><summary>Preview support.py</summary>
+        <p>Illustrative client change. The default route stays active until a dedicated key and the switch are set.</p>
+        <pre><code>− client = OpenAI()
++ import os as _ci_os
++ if _ci_os.environ.get("CHEAPER_INFERENCE_ENABLED") == "1":
++     key = _ci_os.environ["CHEAPER_INFERENCE_API_KEY"]
++     if not key.strip() or key == _ci_os.environ.get("OPENAI_API_KEY"):
++         raise RuntimeError("Set a dedicated CHEAPER_INFERENCE_API_KEY")
++     client = OpenAI(base_url="https://api.cheaperinference.com/v1", api_key=key)
++ else:
++     client = OpenAI()</code></pre>
+      </details>
+      <details><summary>Review benchmark</summary>
+        <p>Three fixed prompts test chat, streaming and tools on Cheaper Inference after approval. A trial measures cost and latency on those prompts. Check quality separately with representative inputs. No requests run in this example.</p>
+      </details>
+    </div>
+  </div>
+  <div id="app-actions">
+    <h2>Check your application</h2>
+    <p>Run this in your project with Node.js 18.3+ and npm to check SDKs, model IDs and features. The audit downloads public prices and keeps code and usage local.</p>
+    <div id="code-scan">
+      <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v{{version}} --no-discover</code></pre>
+    </div>
+    <div id="handoff" hidden>
+      <p><b>Keep this file private.</b> It includes model IDs, token counts, charges and any routing or request metadata. Save it outside version control. Replace the example path below with its location.</p>
+      <button id="download-usage" type="button">Download private usage JSON ↓</button>
+      <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v{{version}} --usage "/path/to/ai-usage.json"</code></pre>
+      <details id="preview"><summary>Preview eligible code changes</summary>
+        <p>Check whether the routes can be switched separately. This command only previews a diff, without editing files or sending inference requests.</p>
+        <pre><code>npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v{{version}} save --usage "/path/to/ai-usage.json"</code></pre>
+      </details>
+      <p id="local-catalog" class="fine" hidden>To reuse your snapshot offline with the installed CLI, add <code>--catalog "/path/to/catalog.json"</code>. Otherwise the audit uses live prices.</p>
+    </div>
+    <div class="next-links">
+      <a href="https://github.com/cheaper-inference/reduce-ai-costs#compare-your-own-bill" rel="noopener noreferrer" target="_blank">Compare with your code ↗</a>
+      <a id="test-guide" href="https://github.com/cheaper-inference/reduce-ai-costs/blob/main/skills/reduce-ai-costs/references/benchmark.md" rel="noopener noreferrer" target="_blank">Plan a benchmark ↗</a>
+      <a id="credit" hidden rel="noopener noreferrer" target="_blank"></a>
+    </div>
+    <p id="approval" hidden class="fine">The trial uses three fixed prompts after browser approval. Other live tests may incur charges.</p>
   </div>
 </section>

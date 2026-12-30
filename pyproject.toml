@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reduce-ai-costs"
-version = "1.3.0"
+version = "1.4.0"
 description = "Compare application token costs with Cheaper Inference. Requires Node.js 18.3+."
 readme = "README.md"
 requires-python = ">=3.9"

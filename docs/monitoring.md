@@ -56,13 +56,17 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           path: head
           persist-credentials: false
-      - uses: cheaper-inference/reduce-ai-costs@v1.3.0
+      - uses: cheaper-inference/reduce-ai-costs@v1.4.0
         with:
           base: base
           root: head
 ```
 
-The action writes a GitHub step summary. All input paths are workspace-relative. Optional `catalog` and `usage` input files must be regular JSON files up to 32 MiB. Keep them on the trusted base side, for example `usage: base/ai-usage.json`. Never commit private exports. The report includes model IDs, relative file names and any supplied cost estimates. Only include data suitable for the repository's audience.
+The action writes a GitHub step summary and emits a warning when a matched route costs more at provider list rates. A saving elsewhere cannot cancel the warning. With trusted usage, it compares monthly costs at the same volume. Otherwise, it uses the standard token basket.
+
+To block increases, add `fail-on-increase: 'true'` under `with` alongside `base` and `root`. The CLI equivalent is `reduce-ai-costs monitor --base ../base --root ../head --fail-on-increase`. In this mode exit status 2 signals an increase or an inconclusive comparison, for example an added route without a baseline. Leave the option off for a review-only check.
+
+All input paths are workspace-relative. Optional `catalog` and `usage` input files must be regular JSON files up to 32 MiB. Keep them on the trusted base side, for example `usage: base/ai-usage.json`. Never commit private exports. The report includes model IDs, relative file names and any supplied cost estimates. Only include data suitable for the repository's audience.
 
 ### Optional PR comments
 
@@ -95,7 +99,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: cheaper-inference/reduce-ai-costs@v1.3.0
+      - uses: cheaper-inference/reduce-ai-costs@v1.4.0
         with:
           root: .
           usage: ai-usage.json

@@ -90,7 +90,7 @@ function match(models, id, calls) {
   return aliases.length === 1 ? aliases[0] : null;
 }
 
-function check(call, model) {
+function check(call, model, priceOnly = false) {
   const path = endpoints[call.endpoint];
   const paths = model.supported_endpoints ?? (model.endpoint ? [model.endpoint] : null);
   const endpoint = path && Array.isArray(paths) ? paths.includes(path) : null;
@@ -100,11 +100,12 @@ function check(call, model) {
     const flag = model['supports_' + key];
     features[key] = typeof flag === 'boolean' ? flag : flags.has(capability[key]) ? true : null;
   }
-  const keepSdk = ['openai', 'anthropic'].includes(call.provider) && !call.customBase && direct[call.sdk]?.includes(call.endpoint) && endpoint === true;
+  const keepSdk = ['openai', 'anthropic'].includes(call.provider) && !call.customBase && !call.shared &&
+    direct[call.sdk]?.includes(call.endpoint) && endpoint === true;
   const issues = [];
   if (call.provider === 'cheaper-inference') issues.push('already on Cheaper Inference');
   else if (call.customBase || call.provider === 'unknown') issues.push('check custom route and actual price');
-  if (endpoint !== true) issues.push(call.endpoint + (endpoint === false ? ' endpoint unavailable' : ' endpoint unverified'));
+  if (!priceOnly && endpoint !== true) issues.push(call.endpoint + (endpoint === false ? ' endpoint unavailable' : ' endpoint unverified'));
   for (const [key, status] of Object.entries(features)) {
     if (status !== true) issues.push(key + (status === false ? ' unsupported' : ' unverified'));
   }
@@ -146,6 +147,11 @@ function classify(row, model, isReplay) {
   return '';
 }
 
+// Some wrappers select Chat Completions or Responses at runtime. A model
+// price remains useful, but do not infer a protocol or a patchable client.
+const runtimeProtocol = c => c.provider === 'openai' && c.endpoint === 'unknown' && !c.customBase &&
+  ['@ai-sdk/openai', '@langchain/openai', 'langchain_openai'].includes(c.sdk);
+
 function buildGroups(calls, usage, models) {
   const groups = new Map(), routes = new Map(), used = new Set();
   const byId = new Map();
@@ -153,6 +159,7 @@ function buildGroups(calls, usage, models) {
     if (!byId.has(c.model)) byId.set(c.model, []);
     byId.get(c.model).push(c);
   }
+  const dynamic = calls.filter(c => !c.model || c.modelSource === 'default');
   const lookup = (id, candidates, provider) =>
     match(models, id, candidates.length ? candidates : provider ? [{ provider }] : []);
   const replay = Boolean(usage.requests);
@@ -160,16 +167,27 @@ function buildGroups(calls, usage, models) {
     const key = scopeKey(r);
     if (!routes.has(key)) {
       const original = byId.get(r.model) ?? [];
-      const matched = original.filter(c => (!r.path || c.path === r.path) && (!r.line || r.line === c.line) &&
-        (!r.endpoint || c.endpoint === r.endpoint) && (!r.provider || c.provider === r.provider));
-      for (const c of matched) used.add(c);
+      const site = c => (!r.path || c.path === r.path) && (!r.line || r.line === c.line);
+      const matches = c => site(c) && (!r.endpoint || c.endpoint === r.endpoint ||
+        (runtimeProtocol(c) && ['chat', 'responses'].includes(r.endpoint))) &&
+        (!r.provider || c.provider === r.provider);
+      const matched = original.filter(matches);
+      // A runtime model could own the entire bill even if one literal also
+      // matches. Unknown providers and endpoints cannot rule out a caller.
+      const possible = c => site(c) && (!r.endpoint || c.endpoint === 'unknown' || c.endpoint === r.endpoint) &&
+        (!r.provider || c.provider === 'unknown' || c.provider === r.provider);
+      const unresolved = dynamic.some(possible);
+      const ambiguous = matched.length > 0 && (unresolved ||
+        original.some(c => possible(c) && !matches(c)) || matched.some(c => c.path !== matched[0].path));
+      if (!ambiguous) for (const c of matched) used.add(c);
       const model = lookup(r.model, matched, r.provider);
       const issues = [];
       if (!matched.length && ((r.path && calls.length) || original.length))
         issues.push('usage does not match the source route');
-      if (!matched.length && byId.has(null) && !original.length && !r.endpoint)
+      if (!matched.length && unresolved && !original.length && !r.endpoint)
         issues.push('resolve dynamic model IDs before attributing this traffic');
-      routes.set(key, { id: r.model, calls: matched, model, endpoint: r.endpoint, provider: r.provider, issues });
+      routes.set(key, { id: r.model, calls: matched, model, endpoint: r.endpoint, provider: r.provider, issues, ambiguous,
+        usagePath: r.path, usageLine: r.line });
     }
     const route = routes.get(key);
     // Partition first. One failed or oversized request must not suppress its peers.
@@ -195,8 +213,9 @@ function buildGroups(calls, usage, models) {
   return [...groups.values()];
 }
 
-function compareRow({ id, calls, model, usage, endpoint, provider, issues }, scale) {
-  const checked = model ? calls.map(c => check(c, model)) : calls;
+function compareRow({ id, calls, model, usage, endpoint, provider, issues, ambiguous, usagePath, usageLine }, scale) {
+  const framework = Boolean(usage && calls.some(runtimeProtocol));
+  const checked = model ? calls.map(c => check(c, model, framework && runtimeProtocol(c))) : calls;
   if (!id) issues.push('resolve the runtime model ID');
   else if (!model) issues.push('no unique catalog match');
   if (model) {
@@ -210,6 +229,11 @@ function compareRow({ id, calls, model, usage, endpoint, provider, issues }, sca
     const paths = model.supported_endpoints ?? [model.endpoint];
     if (endpoint && !calls.length && (!Object.hasOwn(endpoints, endpoint) || !Array.isArray(paths) || !paths.includes(endpoints[endpoint])))
       issues.push('usage endpoint unavailable or unverified');
+    if (framework) {
+      const plausible = endpoint ? [endpoint] : ['chat', 'responses'];
+      if (!Array.isArray(paths) || !plausible.some(k => paths.includes(endpoints[k])))
+        issues.push('usage endpoint unavailable or unverified');
+    }
     for (const c of checked) issues.push(...c.issues);
   }
   const list = model && rates(model, 'reference_');
@@ -231,8 +255,12 @@ function compareRow({ id, calls, model, usage, endpoint, provider, issues }, sca
   }
   const comparable = current !== null && estimated !== null && !issues.length;
   return {
-    model: id, catalogId: model?.id ?? null, calls: checked, issues: [...new Set(issues)],
-    endpoint: endpoint ?? null, provider: provider ?? null, priceOnly: !calls.length,
+    // Still enforce exclusions from known candidates, but never attach an
+    // ambiguous dollar amount to one file. The inventory appears separately.
+    model: id, catalogId: model?.id ?? null, calls: ambiguous ? [] : checked, issues: [...new Set(issues)],
+    endpoint: endpoint ?? null, provider: provider ?? null, priceOnly: !!ambiguous || framework || !calls.length,
+    ...(ambiguous && { attribution: 'ambiguous' }),
+    ...(usagePath && { usagePath }), ...(usageLine && { usageLine }),
     list, quote, threshold: model?.input_token_price_threshold ?? null,
     requests: usage?.requests ? usage.count : null,
     replayUsd: comparable && usage.requests ? { current: current / scale, estimated: estimated / scale } : null,
@@ -258,8 +286,15 @@ export function compare(inventory, catalog, data) {
     unknownRows: measured.filter(r => r.current === null).length,
     excludedRows: measured.length - included.length, totalRows: measured.length,
   };
+  const warnings = [...inventory.warnings];
+  if (rows.some(r => r.attribution === 'ambiguous'))
+    warnings.push('Ambiguous route. Model prices only. Split usage by path or resolve runtime models with --model-map before switching.');
+  if (inventory.calls.some(c => c.switchable))
+    warnings.push('Routing switch detected. The comparison uses the original provider baseline. Check the worker flag and actual charges to verify the active route.');
+  if (inventory.calls.some(runtimeProtocol))
+    warnings.push('The framework may select Chat Completions or Responses. Confirm the endpoint and request options before switching.');
   return {
-    files: inventory.files, sdks: inventory.sdks, warnings: [...inventory.warnings],
+    files: inventory.files, sdks: inventory.sdks, warnings,
     rows, days: usage.days ?? null, sampleOnly: Boolean(usage.requests && !usage.days), coverage,
     totals: included.length ? {
       current, estimated, savings: current - estimated,

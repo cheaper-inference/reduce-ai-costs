@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { scan } from './scan.mjs';
+import { nativeOptions, replacement } from './routing.mjs';
 import { compare } from './compare.mjs';
 
 const help = `reduce-ai-costs migrate [--root DIR] [--catalog FILE] [--model ID] [--apply [--pr]]
@@ -33,64 +34,32 @@ async function prices(file) {
   return response.json();
 }
 
-function replacement(python, name, sdk, before, options) {
-  const anthropic = sdk.endsWith('Anthropic');
-  const url = anthropic ? apiOrigin : new URL('/v1', apiOrigin).href;
-  const original = anthropic ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY';
-  if (python) return [
-    'import os as _ci_os',
-    'if _ci_os.environ.get("CHEAPER_INFERENCE_ENABLED") == "1":',
-    '    if (not _ci_os.environ.get("CHEAPER_INFERENCE_API_KEY", "").strip() or',
-    '            _ci_os.environ["CHEAPER_INFERENCE_API_KEY"] == _ci_os.environ.get("' + original + '")):',
-    '        raise RuntimeError("Set a dedicated CHEAPER_INFERENCE_API_KEY")',
-    ...(anthropic ? ['    if _ci_os.environ.get("ANTHROPIC_AUTH_TOKEN"):',
-      '        raise RuntimeError("Isolate the canary from ANTHROPIC_AUTH_TOKEN")'] : []),
-    '    ' + name + ' = ' + sdk + '(',
-    '        base_url="' + url + '", api_key=_ci_os.environ["CHEAPER_INFERENCE_API_KEY"]',
-    '    )',
-    'else:',
-    '    ' + before,
-  ];
-  return [
-    'const ' + name + ' = (() => {',
-    '  if (process.env.CHEAPER_INFERENCE_ENABLED !== "1") return new ' + sdk + '(' + options + ');',
-    '  const key = process.env.CHEAPER_INFERENCE_API_KEY;',
-    '  if (!key?.trim() || key === process.env.' + original + ') {',
-    '    throw new Error("Set a dedicated CHEAPER_INFERENCE_API_KEY");',
-    '  }',
-    ...(anthropic ? ['  if (process.env.ANTHROPIC_AUTH_TOKEN) {',
-      '    throw new Error("Isolate the canary from ANTHROPIC_AUTH_TOKEN");', '  }'] : []),
-    '  return new ' + sdk + '({ baseURL: "' + url + '", apiKey: key });',
-    '})();',
-  ];
-}
-
-// Recognize only the native SDK's own environment variable. Never copy an
-// arbitrary constructor argument (which could be a literal key) into a diff.
-function nativeOptions(python, provider, options, imports) {
-  if (!options.trim()) return true;
-  const key = provider.toUpperCase() + '_API_KEY';
-  if (python) {
-    if (!imports.some(line => /^import os\s*$/.test(line))) return false;
-    const env = /^\s*api_key\s*=\s*os\.environ\[\s*(["'])([A-Z_]+)\1\s*\]\s*,?\s*$/.exec(options)
-      ?? /^\s*api_key\s*=\s*os\.(?:getenv|environ\.get)\(\s*(["'])([A-Z_]+)\1\s*\)\s*,?\s*$/.exec(options);
-    return env?.[2] === key;
-  }
-  const env = /^\s*\{\s*apiKey\s*:\s*process\.env\.([A-Z_]+)\s*,?\s*\}\s*,?\s*$/.exec(options);
-  return env?.[1] === key;
-}
-
-// Permit a single direct recorder call immediately after client creation. A
-// callback with a similar name must not qualify as a verified SDK reference.
-function directRecorder(python, imports, instructions, name, source) {
+// Count references in one direct recorder call, including a validated path
+// such as "client.ts". Never discount the same identifier in arbitrary code.
+function recorderReferences(python, imports, instructions, name, source, path) {
   const identifier = python ? 'track_usage' : 'trackUsage';
   const binding = python ? /^from reduce_ai_costs import track_usage\s*$/
     : /^import \{\s*trackUsage\s*\} from (["'])reduce-ai-costs\1;?\s*$/;
   if (!imports.some(line => binding.test(line)) ||
       (source.match(new RegExp('\\b' + identifier + '\\b', 'g')) ?? []).length !== 2) return false;
   const statement = instructions.find(line => line.trim() && !(python ? /^#/ : /^\/\//).test(line));
-  const call = new RegExp('^' + identifier + '\\(\\s*' + name + '\\s*\\);?\\s*$');
-  return call.test(statement);
+  const call = new RegExp('^' + identifier + '\\(\\s*' + name + '\\s*(?:,\\s*(.+?))?\\s*\\);?\\s*$').exec(statement);
+  if (!call) return false;
+  if (!call[1]) return 1;
+  // Permit only the recorder's two literal, nonsecret options. An unrelated
+  // path or a callback is not evidence that this client owns the traffic.
+  const options = python ? call[1] : /^\{(.*)\}$/.exec(call[1])?.[1];
+  if (!options) return false;
+  const seen = new Set();
+  for (const field of options.replace(/,\s*$/, '').split(',')) {
+    const match = (python ? /^(path|verify)\s*=\s*(.+)$/ : /^(path|verify)\s*:\s*(.+)$/).exec(field.trim());
+    if (!match || seen.has(match[1])) return false;
+    const [, key, value] = match;
+    seen.add(key);
+    if (key === 'path' && /^(["'])([^"']+)\1$/.exec(value)?.[2] !== path) return false;
+    if (key === 'verify' && !(python ? /^(True|False)$/ : /^(true|false)$/).test(value)) return false;
+  }
+  return 1 + (seen.has('path') ? (path.match(new RegExp('\\b' + name + '\\b', 'g')) ?? []).length : 0);
 }
 
 // Distinguish nested message arrays from a second SDK options argument.
@@ -137,6 +106,10 @@ function singleRequest(lines, at, ref) {
 // constructor and every local reference fit a much smaller patchable grammar.
 function plan(source, path, entries) {
   const { call, row } = entries[0];
+  if (entries.some(e => e.call.switchable)) return 'routing switch already installed';
+  if (entries.some(e => e.call.shared)) return 'shared SDK client, review the defining module and all callers';
+  if (entries.some(e => /^(?:@ai-sdk\/|ai$|@langchain\/|langchain_)/.test(e.call.sdk)))
+    return 'framework client, verify the provider configuration and endpoint manually';
   if (entries.some(e => e.row !== row || e.call.endpoint !== call.endpoint ||
     e.call.provider !== call.provider || e.call.sdk !== call.sdk)) return 'mixed routes';
   if (row.issues.length || !call.keepSdk || call.customBase || !row.model) return 'unverified or custom route';
@@ -146,18 +119,25 @@ function plan(source, path, entries) {
   if (/\r(?!\n)/.test(source) || (source.includes('\r\n') && /(?<!\r)\n/.test(source))) return 'mixed line endings';
   const lines = source.split(/\r?\n/);
   const ctor = python
-    ? /^([a-zA-Z_]\w*)\s*=\s*((?:Async)?(?:OpenAI|Anthropic))\((.*)\)\s*$/
-    : /^const\s+([a-zA-Z_]\w*)\s*=\s*new\s+(OpenAI|Anthropic)\((.*)\);?\s*$/;
+    ? /^([a-zA-Z_]\w*)\s*=\s*((?:Async)?(?:OpenAI|Anthropic))\(/
+    : /^const\s+([a-zA-Z_]\w*)\s*=\s*new\s+(OpenAI|Anthropic)\(/;
   const at = lines.findIndex(line => ctor.test(line));
   if (at < 0) return 'requires a standalone default client';
-  const [, name, sdk, options] = ctor.exec(lines[at]);
+  const [start, name, sdk] = ctor.exec(lines[at]);
+  const close = python ? /\)\s*$/ : /\);?\s*$/;
+  let end = at;
+  while (end < lines.length && end - at < 10 && !close.test(lines[end])) end++;
+  if (end >= lines.length || end - at >= 10) return 'requires a standalone default client';
+  const before = lines.slice(at, end + 1);
+  const rawOptions = before.join('\n').slice(start.length).replace(close, '');
   const provider = sdk.endsWith('Anthropic') ? 'anthropic' : 'openai';
   const library = !python && provider === 'anthropic' ? '@anthropic-ai/sdk' : provider;
   const prefix = lines.slice(0, at).filter(line => line.trim() && !(python ? /^#/ : /^\/\//).test(line));
-  if (!nativeOptions(python, provider, options, prefix)) return 'requires default credentials or a native environment key';
+  if (!nativeOptions(python, provider, rawOptions, prefix)) return 'requires default credentials or a native environment key';
+  const options = rawOptions.replace(/\r?\n\s*/g, ' ').trim();
   // Skip only the verified environment expression when checking for secrets
   // and custom routes. Names, imports, comments and every other line count.
-  const remainder = [...lines.slice(0, at), name, ...lines.slice(at + 1)].join('\n');
+  const remainder = [...lines.slice(0, at), name, ...lines.slice(end + 1)].join('\n');
   if (sensitive.test(remainder) || unsafe.test(remainder)) return 'sensitive or custom configuration';
   const imported = python ? new RegExp('^from ' + library + ' import ' + sdk + '\\s*$')
     : new RegExp('^import (?:' + sdk + '|\\{\\s*' + sdk + '\\s*\\}) from ["\']' + library + '["\'];?\\s*$');
@@ -165,7 +145,7 @@ function plan(source, path, entries) {
       !prefix.every(line => python ? /^(?:from [\w.]+ )?import [\w., ]+$/.test(line)
         : /^import [\w{}, ]+ from ["'][\w@./-]+["'];?\s*$/.test(line))) return 'ambiguous SDK binding';
   const method = { chat: 'chat.completions', messages: 'messages', responses: 'responses' }[call.endpoint];
-  const recorded = directRecorder(python, prefix, lines.slice(at + 1), name, source);
+  const recorded = recorderReferences(python, prefix, lines.slice(end + 1), name, source, path);
   const references = lines.slice(at).join('\n').match(new RegExp('\\b' + name + '\\b', 'g')) ?? [];
   const binding = new RegExp('\\b' + name + '\\b');
   if (!method || (source.match(/\b(?:Async)?(?:Anthropic|OpenAI)\b/g) ?? []).length !== 2 ||
@@ -173,17 +153,16 @@ function plan(source, path, entries) {
       references.length !== entries.length + 1 + Number(recorded) ||
       new Set(entries.map(e => e.call.line)).size !== entries.length) return 'shared or indirect client';
   const ref = new RegExp('(?:^|[\\s=(])' + name + '\\.' + method.replace('.', '\\.') + '\\.create\\s*\\(');
-  if (entries.some(e => e.call.line <= at + 1 || !ref.test(lines[e.call.line - 1]))) return 'indirect call';
+  if (entries.some(e => e.call.line <= end + 1 || !ref.test(lines[e.call.line - 1]))) return 'indirect call';
   if (!python && entries.some(e => !singleRequest(lines, e.call.line - 1, ref))) return 'dynamic model or request options';
   const literals = [...source.matchAll(/\bmodel["']?\s*[:=]\s*["']([\w./:-]+)["']\s*(?=[,})])/g)];
   if (literals.length !== entries.length || literals.some(m => m[1] !== row.model) ||
       (source.match(/\bmodel["']?\s*[:=]/g) ?? []).length !== entries.length) return 'dynamic model or request options';
-  const before = lines[at];
-  const add = replacement(python, name, sdk, before, options);
-  lines.splice(at, 1, ...add);
+  const add = replacement(python, name, sdk, start + options + ')', options);
+  lines.splice(at, before.length, ...add);
   const edit = { path, model: row.model, provider, endpoint: call.endpoint,
-    diff: ['--- a/' + path, '+++ b/' + path, '@@ -' + (at + 1) + ',1 +' + (at + 1) + ',' + add.length + ' @@',
-      '-' + before, ...add.map(line => '+' + line)].join('\n') };
+    diff: ['--- a/' + path, '+++ b/' + path, '@@ -' + (at + 1) + ',' + before.length + ' +' + (at + 1) + ',' + add.length + ' @@',
+      ...before.map(line => '-' + line), ...add.map(line => '+' + line)].join('\n') };
   // Raw file contents stay local and are omitted by JSON.stringify.
   return Object.defineProperties(edit, {
     source: { value: source },
@@ -261,7 +240,7 @@ async function preparePR(root, edits) {
   };
 }
 
-export async function planMigration(root, catalog, model, auditedCalls) {
+export async function planMigration(root, catalog, model, auditedCalls, modelMap) {
   const { isDeepStrictEqual } = await import('node:util');
   const sources = new Map(), imported = new Set(['__init__']);
   function onSource(source, path) {
@@ -274,13 +253,13 @@ export async function planMigration(root, catalog, model, auditedCalls) {
   }
   let result, inventory;
   try {
-    inventory = await scan(root, {}, { onSource });
+    inventory = await scan(root, modelMap, { onSource });
     root = await realpath(root);
     result = compare(inventory, catalog);
   } catch { throw new Error('Cannot scan the application or read the catalog. Check --root and --catalog.'); }
   if (auditedCalls && !isDeepStrictEqual(auditedCalls, inventory.calls))
     throw new Error('Source calls changed during the audit. Review the files and repeat the preview.');
-  if (result.warnings.length) throw new Error('Incomplete scan. Resolve skipped files before automatic migration.');
+  if (inventory.warnings.length) throw new Error('Incomplete scan. Resolve skipped files before automatic migration.');
   const files = new Map();
   for (const row of result.rows) for (const call of row.calls) {
     if (!files.has(call.path)) files.set(call.path, []);
