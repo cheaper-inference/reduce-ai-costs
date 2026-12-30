@@ -60,6 +60,8 @@ jobs:
         run: |
           mkdir dist
           npm pack --ignore-scripts --pack-destination dist
+          # A bare directory/name can be parsed as a GitHub repository by npm.
+          npm publish "./dist/reduce-ai-costs-${{ steps.metadata.outputs.version }}.tgz" --dry-run --offline --ignore-scripts --access public
           python -m pip install build twine
           python -m build
           python -m twine check --strict dist/*.whl dist/*.tar.gz
@@ -131,6 +133,6 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - if: inputs.destination == 'npm'
-        run: npm publish packages/*.tgz --ignore-scripts --access public
+        run: npm publish "./packages/reduce-ai-costs-${GITHUB_REF_NAME#v}.tgz" --ignore-scripts --access public
       - if: inputs.destination == 'pypi'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
