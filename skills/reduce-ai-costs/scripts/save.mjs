@@ -3,11 +3,12 @@ import { posix } from 'node:path';
 import { modelId } from './scan.mjs';
 import { render, money } from './report.mjs';
 
-export const saveHelp = `reduce-ai-costs save [--root DIR] [--usage FILE] [--days N] [--catalog FILE]
+export const saveHelp = `reduce-ai-costs save [--root DIR] [--usage FILE] [--days N] [--catalog FILE] [--model-map FILE]
                      [--model ID] [--file RELATIVE_PATH] [--json] [--apply]
 Preview a reversible patch only for directly matched usage that would cost less.
 An export, SQLite table or authorized provider read can supply usage.
 --apply requires an explicit data source and model. Only one file is changed.
+--model-map can disambiguate traffic. Only literal SDK calls can be patched.
 The original route stays active. Review and test before enabling a worker.
 Reference list costs are estimates. Verify negotiated rates and cache behavior.`;
 
@@ -16,11 +17,13 @@ export function validateSave(args) {
   if (args.file !== undefined && !args.file) throw new Error('Supply a relative --file path.');
   if (args.apply && (!args.model || !(args.usage || args.sqlite || args.connect)))
     throw new Error('Review the preview, then use --apply with --model and an explicit --usage, --sqlite or --connect source.');
-  if (args.apply && (args.usage === '-' || args.catalog === '-'))
+  if (args.apply && (args.usage === '-' || args.catalog === '-' || args['model-map'] === '-'))
     throw new Error('Use named files when applying a preview.');
 }
 
 function assess(edit, rows) {
+  if (rows.some(r => r.model === edit.model && r.attribution === 'ambiguous'))
+    return 'ambiguous usage, split by path or resolve dynamic model IDs';
   const matched = rows.filter(r => r.calls.some(c => c.path === edit.path));
   if (!matched.length || matched.some(r => !r.hasUsage)) return 'missing usage for this client';
   if (rows.some(r => r.model === edit.model && r.hasUsage && !r.calls.length))
@@ -38,17 +41,9 @@ function assess(edit, rows) {
     basis: [...new Set(matched.map(r => r.basis))], diff: edit.diff };
 }
 
-// Build and apply inside this process. Never accept a serialized edit, source
-// text, host, executable or credential from a usage file or a catalog.
-export async function runSave(args, report, catalog, usage, calls) {
-  validateSave(args);
-  if (!report.coverage.totalRows) {
-    if (args.apply) throw new Error('No usage to compare. No files changed.');
-    const guidance = 'No usage to compare. Use reduce-ai-costs save --usage FILE to preview a switch.';
-    return console.log(args.json
-      ? JSON.stringify({ ...report, candidates: [], skipped: [], applied: null, guidance }, null, 2)
-      : render(report) + '\n\n' + guidance);
-  }
+// Includes private source fields and diffs. Expose only selected public fields
+// in the audit. Always recompute this plan locally before applying any edit.
+export async function savingsPlan(args, report, catalog, usage, calls, modelMap) {
   // compare() reports unmatched calls without paths. Keep explicit usage attribution
   // so stale or unsupported model IDs on the same file also block a whole-client edit.
   const pathModels = new Map();
@@ -58,7 +53,7 @@ export async function runSave(args, report, catalog, usage, calls) {
     if (!pathModels.has(path)) pathModels.set(path, new Set());
     pathModels.get(path).add(row.model);
   }
-  const plan = await planMigration(args.root, catalog, args.model, calls);
+  const plan = await planMigration(args.root, catalog, args.model, calls, modelMap);
   const selected = item => !args.file || item.path === args.file;
   const skipped = plan.skipped.filter(selected);
   const candidates = [];
@@ -74,6 +69,21 @@ export async function runSave(args, report, catalog, usage, calls) {
     }
   }
   candidates.sort((a, b) => b.savings - a.savings || a.path.localeCompare(b.path));
+  return { candidates, skipped, originals };
+}
+
+// Build and apply inside this process. Never accept a serialized edit, source
+// text, host, executable or credential from a usage file or a catalog.
+export async function runSave(args, report, catalog, usage, calls, modelMap) {
+  validateSave(args);
+  if (!report.coverage.totalRows) {
+    if (args.apply) throw new Error('No usage to compare. No files changed.');
+    const guidance = 'No usage to compare. Use reduce-ai-costs save --usage FILE to preview a switch.';
+    return console.log(args.json
+      ? JSON.stringify({ ...report, candidates: [], skipped: [], applied: null, guidance }, null, 2)
+      : render(report) + '\n\n' + guidance);
+  }
+  const { candidates, skipped, originals } = await savingsPlan(args, report, catalog, usage, calls, modelMap);
   const potential = candidates.reduce((s, c) => s + c.savings, 0);
   const period = report.sampleOnly ? 'in this sample' : 'per month';
   const out = { source: report.source, days: report.days, sampleOnly: report.sampleOnly,

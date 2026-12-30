@@ -119,11 +119,12 @@ test('action writes a summary, posts only when opted in to a trusted same-reposi
     [trusted, { COST_COMMENT: 'true', GITHUB_EVENT_NAME: 'pull_request_target' }]]) {
     const run = await action(folder, pr, env);
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(run.stdout, '');
+    assert.match(run.stdout, /^::warning title=AI costs increased::[^\n]+\n$/);
+    assert.doesNotMatch(run.stdout, /https:|dummy/);
   }
   const good = await action(folder, trusted, { COST_COMMENT: 'true' });
   assert.equal(good.status, 0, good.stderr);
-  assert.equal(good.stdout.trim(), 'https://api.github.com/repos/acme/example/issues/12/comments');
+  assert.equal(good.stdout.trim().split('\n').at(-1), 'https://api.github.com/repos/acme/example/issues/12/comments');
   const summary = await readFile(join(folder, 'output'), 'utf8');
   assert.match(summary, /gpt-old.*gpt-new/);
   assert.doesNotMatch(summary, /dummy|never execute/);
@@ -133,4 +134,26 @@ test('action writes a summary, posts only when opted in to a trusted same-reposi
     assert.equal(run.status, 1);
     assert.equal(run.stdout, '');
   }
+});
+
+test('opt-in PR gate uses a fixed basket or the supplied volume and fails closed for unknown changes', async t => {
+  const folder = await fixture(t);
+  const cli = (...args) => spawnSync(process.execPath, [bin, 'monitor', '--catalog', 'prices.json', '--root', 'new',
+    '--fail-on-increase', ...args], { cwd: folder, encoding: 'utf8' });
+  assert.equal(cli().status, 1);
+  const flagged = cli('--base', 'old', '--json');
+  assert.equal(flagged.status, 2);
+  assert.equal(JSON.parse(flagged.stdout).regressions, 1);
+  assert.equal(JSON.parse(flagged.stdout).metric, 'unitListDelta');
+  const billed = cli('--base', 'old', '--usage', 'usage.json');
+  assert.equal(billed.status, 2);
+  assert.match(billed.stdout, /Cost increase detected/);
+  assert.equal((await action(folder, trusted, { COST_FAIL_INCREASE: 'true' })).status, 2);
+  const original = await readFile(join(folder, 'old/app.ts'), 'utf8');
+  await writeFile(join(folder, 'new/app.ts'), original);
+  assert.equal(cli('--base', 'old').status, 0);
+  await writeFile(join(folder, 'new/app.ts'), original.replace('gpt-old', 'gpt-unpriced'));
+  const unknown = cli('--base', 'old');
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stdout, /Incomplete comparison/);
 });

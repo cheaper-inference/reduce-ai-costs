@@ -26,10 +26,10 @@ const folders = ['agents', 'references', 'scripts'];
 // arbitrary checkout, its exports, local configuration or additional scripts.
 const files = [
   'SKILL.md', 'agents/openai.yaml',
-  ...['benchmark', 'connect', 'imports', 'migrate', 'next-steps', 'save', 'sqlite', 'usage']
+  ...['benchmark', 'connect', 'imports', 'migrate', 'next-steps', 'save', 'sqlite', 'usage', 'verify']
     .map(file => 'references/' + file + '.md'),
   ...['audit', 'benchmark', 'compare', 'connect', 'estimate', 'html', 'imports', 'insights',
-    'migrate', 'monitor', 'report', 'save', 'scan', 'sqlite'].map(file => 'scripts/' + file + '.mjs'),
+    'migrate', 'monitor', 'report', 'routing', 'save', 'scan', 'sqlite', 'verify'].map(file => 'scripts/' + file + '.mjs'),
 ];
 
 async function stat(path) {

@@ -216,3 +216,42 @@ test('serializes concurrent writes and detaches without affecting other instance
   assert.equal(normalizeUsage(await read()).requests.length, 100);
   assert.deepEqual(tracker.stats(), { recorded: 100, skipped: 0, dropped: 0 });
 });
+
+test('verify opts in to dedicated pilot only, records explicit outcomes and never logs error text', async t => {
+  const { file, read } = await fixture(t);
+  const client = clientFor(async req => {
+    if (req.fail) throw new Error('private failure');
+    return { usage: { prompt_tokens: 5, completion_tokens: 1 } };
+  });
+  for (const path of ['../outside.js', '/tmp/example.js', 'sk-private.ts', 'https://example.com/a.ts'])
+    assert.throws(() => trackUsage(client, { path, file }), /path/);
+  client.baseURL = 'https://api.cheaperinference.com/v1';
+  const tracker = trackUsage(client, { verify: true, path: 'src/app.ts', file });
+  assert.throws(() => trackUsage(client, { file }), /Stop/);
+  await client.chat.completions.create(body);
+  await assert.rejects(client.chat.completions.create({ ...body, fail: true }), /private failure/);
+  client.baseURL = 'https://other.invalid/v1';
+  await client.chat.completions.create(body);
+  await tracker.stop();
+  assert.equal(tracker.stats().skipped, 1);
+  const raw = await read();
+  assert.doesNotMatch(raw, /private|cache_read/);
+  const { requests } = normalizeUsage(raw);
+  assert.deepEqual(requests.map(r => r.success), [true, false]);
+  assert.ok(requests.every(r => r.latency_ms >= 0 && r.provider === 'cheaper-inference' && r.path === 'src/app.ts'));
+});
+
+test('verify records terminal stream failures and distinguishes zero cache reads from missing data', async t => {
+  const { file, read } = await fixture(t);
+  const response = { type: 'response.incomplete', response: { usage: { input_tokens: 100, output_tokens: 5,
+    input_tokens_details: { cached_tokens: 0 } } } };
+  const client = { baseURL: 'https://api.openai.com/v1', responses: { create: async () => ({
+    async *[Symbol.asyncIterator]() { yield response; }
+  }) } };
+  const tracker = trackUsage(client, { file, verify: true });
+  for await (const frame of await client.responses.create(body)) assert.equal(frame, response);
+  await tracker.stop();
+  const [r] = normalizeUsage(await read()).requests;
+  assert.equal(r.success, false);
+  assert.equal(r.cache_read, 0);
+});

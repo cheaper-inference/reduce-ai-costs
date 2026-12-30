@@ -10,6 +10,7 @@ import sys
 from functools import wraps
 from pathlib import Path
 from threading import Lock
+from time import monotonic
 
 
 def _get(value, name, default=None):
@@ -27,22 +28,25 @@ def _count(*values, default=0):
     return default if result is None else result
 
 
-def _record(client, endpoint, kwargs, response):
+def _record(client, endpoint, kwargs, response, pilot, failed):
     # Never inspect prompts, response content or request headers. A custom
     # transport may speak this SDK's protocol but charge different rates.
     provider = "anthropic" if endpoint == "messages" else "openai"
     origin = "https://api." + provider + ".com"
+    if pilot:
+        origin = "https://api.cheaperinference.com"
     if str(_get(client, "base_url", "")).rstrip("/") != origin + ("/v1" if provider == "openai" else ""):
         return
-    if kwargs.get("stream") or _get(response, "status") not in (None, "completed"):
+    if kwargs.get("stream"):
         return
     usage = _get(response, "usage")
-    if usage is None:
-        return
     model = kwargs.get("model", _get(response, "model"))
     if (type(model) is not str or not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.:/-]{0,149}", model)
             or "//" in model or re.search(r"sk-|ci_(?:live|test)_|AIza|gh[pousr]_|AKIA|eyJ|[a-zA-Z0-9]{32}", model)):
         return
+    route = {"model": model, "provider": "cheaper-inference" if pilot else provider, "endpoint": endpoint}
+    if usage is None:
+        return {**route, "usage": {"input": 0, "output": 0}} if failed else None
     if any(_get(obj, "service_tier") not in (None, "default", "standard", "auto")
            for obj in (kwargs, response, usage)):
         return
@@ -62,16 +66,18 @@ def _record(client, endpoint, kwargs, response):
     if regular is None or output is None:
         return
     read = _count(_get(inputs, "cached_tokens"), _get(usage, "cache_read_input_tokens"),
-                  _get(usage, "input_cached_tokens"))
+                  _get(usage, "input_cached_tokens"), default=None)
     write = _count(_get(inputs, "cache_write_tokens"), _get(usage, "cache_creation_input_tokens"),
                    _get(creation, "ephemeral_5m_input_tokens"), _get(usage, "input_cache_write_tokens"),
                    _get(usage, "input_cache_write_30m_tokens"))
     if provider == "openai":
-        regular -= read + write
-    if regular < 0 or not _count(regular + read + write + output, _get(usage, "total_tokens")):
+        regular -= (read or 0) + write
+    if regular < 0 or (not _count(regular + (read or 0) + write + output, _get(usage, "total_tokens")) and not failed):
         return
-    return {"model": model, "provider": provider, "endpoint": endpoint,
-            "usage": {"input": regular, "output": output, "cache_read": read, "cache_write": write}}
+    counts = {"input": regular, "output": output, "cache_write": write}
+    if read is not None:
+        counts["cache_read"] = read
+    return {**route, "usage": counts}
 
 
 def _append(file, data):
@@ -102,7 +108,15 @@ def _append(file, data):
 
 
 class _Tracker:
-    def __init__(self, client, file):
+    def __init__(self, client, file, verify, path):
+        self._verify = verify
+        self._path = path
+        self._pilot = verify and str(_get(client, "base_url", "")).rstrip("/") in (
+            "https://api.cheaperinference.com", "https://api.cheaperinference.com/v1")
+        if file is None:
+            file = "ai-usage.jsonl"
+            if verify:
+                file = "ai-usage-after.jsonl" if self._pilot else "ai-usage-before.jsonl"
         self._client = client
         self._hooks = []
         self._lock = Lock()
@@ -135,9 +149,15 @@ class _Tracker:
         with self._lock:
             self._counts[category] += 1
 
-    def _capture(self, endpoint, kwargs, response):
+    def _capture(self, endpoint, kwargs, response, latency, failed=False):
         try:
-            record = _record(self._client, endpoint, kwargs, response)
+            failed = failed or bool(_get(response, "error")) or _get(response, "status") not in (None, "completed")
+            record = None if failed and not self._verify else _record(
+                self._client, endpoint, kwargs, response, self._pilot, failed)
+            if record and self._path:
+                record["path"] = self._path
+            if record and self._verify:
+                record.update(success=not failed, latency_ms=round(latency * 1000, 3))
         except Exception:
             record = None
         if record is None:
@@ -151,26 +171,39 @@ class _Tracker:
             self._increment("recorded")
 
     def _instrument(self, resource, endpoint, original):
-        async def complete(pending, kwargs):
-            response = await pending
+        async def complete(pending, kwargs, start):
+            async def capture(response, failed):
+                try:
+                    await asyncio.to_thread(self._capture, endpoint, kwargs, response, monotonic() - start, failed)
+                except Exception:
+                    self._increment("dropped")
             try:
-                await asyncio.to_thread(self._capture, endpoint, kwargs, response)
+                response = await pending
             except Exception:
-                self._increment("dropped")
+                if self._verify:
+                    await capture(None, True)
+                raise
+            await capture(response, False)
             return response
 
         if inspect.iscoroutinefunction(original):
             @wraps(original)
             async def create(*args, **kwargs):
-                return await complete(original(*args, **kwargs), kwargs)
+                return await complete(original(*args, **kwargs), kwargs, monotonic())
         else:
             @wraps(original)
             def create(*args, **kwargs):
-                response = original(*args, **kwargs)
+                start = monotonic()
+                try:
+                    response = original(*args, **kwargs)
+                except Exception:
+                    if self._verify:
+                        self._capture(endpoint, kwargs, None, monotonic() - start, True)
+                    raise
                 # Some SDK decorators expose async methods as sync callables.
                 if inspect.iscoroutine(response):
-                    return complete(response, kwargs)
-                self._capture(endpoint, kwargs, response)
+                    return complete(response, kwargs, start)
+                self._capture(endpoint, kwargs, response, monotonic() - start)
                 return response
 
         create._reduce_ai_costs = self
@@ -178,19 +211,30 @@ class _Tracker:
         self._hooks.append((resource, original, create))
 
 
-def track_usage(client, *, file="ai-usage.jsonl"):
+def track_usage(client, *, file=None, verify=False, path=None):
     """Record non-streaming usage locally. Returns a controller with stats() and stop()."""
-    tracker = _Tracker(client, file)
-    for path, endpoint in (("chat.completions", "chat"), ("responses", "responses"),
+    if type(verify) is not bool:
+        raise ValueError("verify must be a boolean")
+    if path is not None and (type(path) is not str or len(path) > 512 or not path.isascii()
+                             or not re.fullmatch(r"(?:[\w@.-]+/)*[\w@.-]+\.py", path)
+                             or re.search(r"(^|/)\.{1,2}/|sk-|ci_(?:live|test)_|AIza|gh[pousr]_|AKIA|eyJ", path)):
+        raise ValueError("Use a public project-relative Python path")
+    tracker = _Tracker(client, file, verify, path)
+    for resource_path, endpoint in (("chat.completions", "chat"), ("responses", "responses"),
                            ("embeddings", "embeddings"), ("messages", "messages")):
         try:
             resource = client
-            for field in path.split("."):
+            for field in resource_path.split("."):
                 resource = getattr(resource, field)
             original = resource.create
             existing = getattr(original, "_reduce_ai_costs", None)
-            if isinstance(existing, _Tracker):
-                return existing
+        except Exception:
+            continue
+        if isinstance(existing, _Tracker):
+            if (existing._verify, existing._path, existing._file) != (verify, path, tracker._file):
+                raise ValueError("Stop the existing recorder before changing options")
+            return existing
+        try:
             if callable(original):
                 tracker._instrument(resource, endpoint, original)
         except Exception:

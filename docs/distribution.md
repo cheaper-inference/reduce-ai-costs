@@ -4,19 +4,19 @@ All entry points use the same local Node.js scanner. Install Node.js 18.3 or new
 
 ## Install a pinned release
 
-The CLI and skill are packaged with each [GitHub release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.3.0). Use one command for a one-off audit or install for repeat use. Both use the tagged GitHub archive directly. Neither requires Git or a registry login.
+The CLI and skill are packaged with each [GitHub release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.4.0). Use one command for a one-off audit or install for repeat use. Both use the tagged GitHub archive directly. Neither requires Git or a registry login.
 
 ```sh
-npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0 --demo
+npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0 --demo
 ```
 
 ```sh
-npm install -g https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0
+npm install -g https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0
 reduce-ai-costs --version
 reduce-ai-costs --demo
 ```
 
-For a local npm archive, run `npm install -g ./reduce-ai-costs-1.3.0.tgz`. For a local wheel use `python -m pip install ./reduce_ai_costs-1.3.0-py3-none-any.whl` inside a virtual environment. Verify downloaded files against the release checksums. Run `npm uninstall -g reduce-ai-costs` or `python -m pip uninstall reduce-ai-costs` to remove the respective package. Any project files or agent installations you created remain in place.
+For a local npm archive, run `npm install -g ./reduce-ai-costs-1.4.0.tgz`. For a local wheel use `python -m pip install ./reduce_ai_costs-1.4.0-py3-none-any.whl` inside a virtual environment. Verify downloaded files against the release checksums. Run `npm uninstall -g reduce-ai-costs` or `python -m pip uninstall reduce-ai-costs` to remove the respective package. Any project files or agent installations you created remain in place.
 
 To import the recorder into an application, see [Node.js setup](tracking-node.md) or [Python setup](tracking-python.md).
 
@@ -84,7 +84,7 @@ Install [Reduce AI Costs from the VS Code Marketplace](https://marketplace.visua
 code --install-extension cheaper-inference.reduce-ai-costs
 ```
 
-For a manual install, download the `.vsix` from the [release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.3.0) and verify it against `SHA256SUMS`. Choose **Extensions: Install from VSIX...** in the Command Palette. Open a trusted local project, then run **Reduce AI Costs: Audit Workspace Offline**. No separate Node installation is required for this command. The bundled chat skill requires Node.js for its scripts. See [extension commands and privacy](../editors/vscode/README.md).
+For a manual install, download the `.vsix` from the [release](https://github.com/cheaper-inference/reduce-ai-costs/releases/tag/v1.4.0) and verify it against `SHA256SUMS`. Choose **Extensions: Install from VSIX...** in the Command Palette. Open a trusted local project, then run **Reduce AI Costs: Audit Workspace Offline**. No separate Node installation is required for this command. The bundled chat skill requires Node.js for its scripts. See [extension commands and privacy](../editors/vscode/README.md).
 
 ## Python and uvx
 
@@ -102,7 +102,7 @@ uvx reduce-ai-costs --root . --scan-only
 uvx reduce-ai-costs --usage ./ai-usage.json
 ```
 
-To pin this release, use `python -m pip install reduce-ai-costs==1.3.0`. To build a wheel and source archive from a checkout, run `python -m build` with the Python `build` package installed.
+To pin this release, use `python -m pip install reduce-ai-costs==1.4.0`. To build a wheel and source archive from a checkout, run `python -m build` with the Python `build` package installed.
 
 ## Find a trial after an audit
 

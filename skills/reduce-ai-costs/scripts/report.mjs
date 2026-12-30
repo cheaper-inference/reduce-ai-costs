@@ -12,28 +12,45 @@ const labels = {
 const location = c => JSON.stringify(c.path) + ':' + c.line + ' (' + c.sdk + ', ' + c.endpoint + ')';
 const route = row => [row.model || 'Dynamic model', row.provider, row.endpoint].filter(Boolean).join(' · ');
 
-function summary({ totals: t, rows, sampleOnly }) {
+function summary({ totals: t, rows, sampleOnly, plan }) {
   const base = t.basis.length > 1 ? 'Reported and list-price costs' :
     t.basis[0] === 'list' ? 'Estimated current cost at list prices' : 'Reported cost';
   const scope = t.partial ? ' for compared usage only' : '';
   const period = sampleOnly ? ' in this sample' : '/month';
-  const head = t.savings > 0 ? 'You could save ' + money(t.savings) + period :
-    t.savings < 0 ? 'Cheaper Inference could cost ' + money(-t.savings) + ' more' + period :
-    'No estimated price difference';
-  const unit = sampleOnly ? ' for this sample' : ' per month';
-  const lines = ['**' + head + scope + '**', '',
-    base + unit + '  ' + money(t.current),
-    'Cheaper Inference estimate' + unit + '  ' + money(t.estimated)];
-  if (t.percent !== null) lines.push((t.percent < 0 ? 'Estimated increase  ' : 'Estimated savings  ') +
-    Number(Math.abs(t.percent).toFixed(2)) + '%');
-  if (!sampleOnly) lines.push('At the same volume and rates for 12 months  ' + money(t.current * 12) + ' → ' +
-    money(t.estimated * 12) + ' (' + money(Math.abs(t.savings) * 12) + (t.savings < 0 ? ' more)' : ' saved)'));
   const compared = rows.filter(r => r.savings !== null);
   const cheaper = compared.filter(r => r.savings > 0);
-  if (cheaper.length && compared.some(r => r.savings < 0)) {
-    const saved = cheaper.reduce((sum, r) => sum + r.savings, 0);
-    lines.push('', 'If routing can be separated, switch only ' + cheaper.map(route).join(', ') +
-      ' to save ' + money(saved) + period + '. Estimated combined cost ' + money(t.current - saved) + period + '.');
+  const saved = cheaper.reduce((sum, r) => sum + r.savings, 0);
+  const selective = saved > 0 && compared.some(r => r.savings < 0);
+  const recommended = plan?.savings > 0 ? plan.savings : saved;
+  const projected = t.current - recommended;
+  const unit = sampleOnly ? ' in this sample' : ' per month';
+  const lines = [];
+  if (recommended > 0) {
+    const prefix = plan?.savings > 0 ? 'You could save ' : 'Price comparison only · You could save ';
+    lines.push('**' + prefix + money(recommended) + period + scope + '**', '',
+      base + unit + '  ' + money(t.current),
+      (plan?.savings > 0 ? 'Recommended plan' : 'Lower-cost routes if separable') + unit + '  ' + money(projected),
+      'Estimated savings  ' + Number((100 * recommended / t.current).toFixed(2)) + '%');
+    if (plan?.savings > 0) {
+      for (const c of plan.candidates)
+        lines.push('Preview ' + JSON.stringify(c.path) + ' · ' + c.model + ' · ' + money(c.savings) + ' less' + period);
+    } else if (selective) {
+      lines.push('If routing can be separated, switch only ' + cheaper.map(route).join(', ') +
+        ' to save ' + money(saved) + period + '.');
+    }
+    if (plan?.savings > 0 && saved > plan.savings + 1e-9)
+      lines.push('Needs manual review  ' + money(saved - plan.savings) + period + ' in additional price differences.');
+    if (!sampleOnly) lines.push('At the same volume and rates for 12 months  ' + money(t.current * 12) + ' → ' +
+      money(projected * 12) + ' (' + money(recommended * 12) + ' saved)');
+    if (selective || saved > recommended + 1e-9)
+      lines.push('Switching all compared usage  ' + money(t.estimated) + period + ' (' + money(Math.abs(t.savings)) +
+        (t.savings < 0 ? ' more' : ' less') + ').');
+  } else {
+    lines.push(t.savings < 0 ? '**Cheaper Inference could cost ' + money(-t.savings) + ' more' + period + scope + '**'
+      : '**No estimated price difference**', '', base + unit + '  ' + money(t.current),
+      'Cheaper Inference estimate' + unit + '  ' + money(t.estimated));
+    if (t.percent !== null && t.percent < 0)
+      lines.push('Estimated increase  ' + Number((-t.percent).toFixed(2)) + '%');
   }
   if (compared.some(r => r.priceOnly))
     lines.push('', 'Price only for rows without matching source. SDK and feature compatibility are unverified.');
@@ -54,7 +71,7 @@ function experiments(report) {
   const lines = ['', '**Experiments to try**', 'Savings from these experiments are excluded from the estimate.'];
   for (const item of report.insights)
     lines.push('', item.title + ' · ' + item.model + (item.path ? ' · ' + JSON.stringify(item.path) + ':' + item.line : ''),
-      item.detail, item.action);
+      item.detail, item.action, ...(item.diff ? ['Illustrative edit · review before use', item.diff] : []));
   return lines;
 }
 
@@ -94,6 +111,8 @@ export function render(report) {
       lines.push((report.sampleOnly ? 'Sample' : 'Monthly') + ' (' + (row.basis === 'list' ? 'list price' :
         row.basis === 'reported' ? 'reported' : 'unknown baseline') + ')  ' + money(row.current) + ' → ' + money(row.estimated) +
         (row.savings ? ' (' + money(Math.abs(row.savings)) + (row.savings > 0 ? ' less)' : ' more)') : ''));
+    if (row.savings < 0) lines.push('Keep the current provider for this route.');
+    if (row.calls.some(c => c.switchable)) lines.push('Switch already installed. Compare control and pilot logs with reduce-ai-costs verify.');
     if (row.replayUsd) lines.push('Local cost benchmark over ' + row.requests + ' requests  ' +
       money(row.replayUsd.current) + ' → ' + money(row.replayUsd.estimated));
     if (row.threshold !== null) lines.push('Base tier boundary at ' + row.threshold + ' input tokens.');
@@ -113,17 +132,23 @@ export function render(report) {
       'No export? Record token counts locally. See https://github.com/cheaper-inference/reduce-ai-costs#measure-your-own-traffic');
   if (report.rows.some(r => !r.model || r.issues.some(i => i.includes('unconfirmed_default'))))
     lines.push('Resolve runtime model IDs with --model-map FILE before relying on a quote.');
+  if (report.plan) {
+    for (const { path, reason } of report.plan.skipped)
+      if (path && report.rows.some(r => r.savings > 0 && r.calls.some(c => c.path === path)))
+        lines.push('Manual review · ' + JSON.stringify(path) + ' · ' + reason);
+    if (report.plan.candidates.length)
+      lines.push('', 'Preview eligible changes with reduce-ai-costs save and the same usage options. No files change during a preview.');
+  } else if (report.rows.some(r => r.priceOnly && r.savings > 0)) {
+    lines.push('', 'Run this audit with --root DIR pointing to your app to check compatibility before switching.');
+  }
   if (report.benchmark) {
     const { model, browser_url } = report.benchmark;
     lines.push('', '**Try ' + model + ' with $1 in benchmark credit**',
       'Eligible accounts can test chat, streaming and tool calls for one hour. No card or deposit.',
       'Open ' + browser_url,
       'Only fixed sample prompts run after approval. Paid access requires a separate budget and approval.');
-  } else if (report.rows.some(r => r.savings > 0)) lines.push('',
-    report.rows.some(r => !r.priceOnly && r.savings > 0)
-      ? 'Preview eligible changes with reduce-ai-costs save and the same usage options. No files change during a preview.'
-      : 'Run this audit with --root DIR pointing to your app to check compatibility before switching.',
-    'Local cost replay is free. A live performance test needs separate approval and may incur charges.');
+  } else if (report.rows.some(r => r.savings > 0))
+    lines.push('Local cost replay is free. A live performance test needs separate approval and may incur charges.');
   else if (report.totals) lines.push('', 'Keep the current provider at these rates. Review the experiments above if available.');
   return lines.join('\n');
 }

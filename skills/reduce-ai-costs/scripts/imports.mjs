@@ -138,8 +138,11 @@ function importSource(r, u, format) {
       (hasValue(u.cost) && r.model?.includes?.('/') && (r.provider || r.id?.startsWith?.('gen-'))))
     return 'openrouter';
   if (r.tokens_in !== undefined || r.tokens_out !== undefined || r.combo_id !== undefined || r.cached_input_tokens_complete !== undefined || isRecord(r.tokens) ||
-      r.provider === 'omniroute' || (r.provider && r.prompt_tokens !== undefined && (r.latency_ms !== undefined || r.cost_usd !== undefined || r.duration_ms !== undefined)))
-    return 'omniroute';
+      r.provider === 'omniroute') return 'omniroute';
+  // Both provider CSVs and router logs can name the upstream provider.
+  // A generic cost_usd can be a charge or a calculated dashboard estimate.
+  if (r.provider && hasValue(r.prompt_tokens) && hasValue(r.cost_usd) && !r.object?.startsWith?.('organization.usage.'))
+    return 'ambiguous';
   if (r.type === 'message' || r.provider === 'anthropic' || u.cache_creation !== undefined ||
       u.uncached_input_tokens !== undefined || u.cache_creation_input_tokens !== undefined ||
       u.cache_read_input_tokens !== undefined || /^claude-/.test(r.model)) return 'anthropic';
@@ -166,9 +169,10 @@ function importCounts(row, u, source, endpoint) {
   const details = importFields(u.input_tokens_details || u.prompt_tokens_details || {});
   const outputDetails = importFields(u.output_tokens_details || u.completion_tokens_details || {});
   const creation = importFields(u.cache_creation || {});
-  const read = tokenMetric(u.cache_read, u.cache_read_tokens, u.input_cache_read_tokens, u.cache_read_input_tokens, u.cached_tokens,
+  const observedRead = tokenMetric(u.cache_read, u.cache_read_tokens, u.input_cache_read_tokens, u.cache_read_input_tokens, u.cached_tokens,
     u.cached_input_tokens, u.input_cached_tokens, u.tokens_cached, u.tokens_cache_read, u.native_tokens_cached,
-    u.input_tokens_details_cached_tokens, u.prompt_tokens_details_cached_tokens, details.cached_tokens) ?? 0;
+    u.input_tokens_details_cached_tokens, u.prompt_tokens_details_cached_tokens, details.cached_tokens);
+  const read = observedRead ?? 0;
   const short = tokenMetric(creation.ephemeral_5m_input_tokens, u.cache_creation_ephemeral_5m_input_tokens,
     u.cache_creation_5m_input_tokens, u.ephemeral_5m_input_tokens, u.input_cache_write_30m_tokens);
   const long = tokenMetric(creation.ephemeral_1h_input_tokens, u.cache_creation_ephemeral_1h_input_tokens,
@@ -198,7 +202,7 @@ function importCounts(row, u, source, endpoint) {
   const total = importNumber(input + output + read + write, true);
   if (!native) tokenMetric(total, u.total_tokens, lang && u !== row ? u.total : undefined);
   const counts = { input, output };
-  if (read) counts.cache_read = read;
+  if (observedRead !== undefined) counts.cache_read = observedRead;
   if (write) counts.cache_write = write;
   if (long || tokenMetric(u.tokens_cache_write_1h)) counts.unsupported = 'extended cache pricing';
   if ([u.input_audio_tokens, u.output_audio_tokens, u.input_image_tokens, u.output_image_tokens, u.input_cached_audio_tokens,
@@ -222,7 +226,7 @@ function importCost(row, u, source) {
     return importMetric(false, ...explicit, row.provided_total_cost, provided.total);
   }
   // Router list-price estimates may represent free subscriptions or local traffic.
-  if (source === 'omniroute') return importMetric(false, ...explicit);
+  if (source === 'omniroute' || source === 'ambiguous') return importMetric(false, ...explicit);
   if (source === 'openrouter') {
     return importMetric(false, ...explicit, row.cost_total, row.total_cost, row.cost_usd, u.cost,
       u === row && !isRecord(row.usage) ? row.usage : undefined);
@@ -291,7 +295,7 @@ function importTiming(r, result, source) {
   }
 }
 
-function importRecord(raw, format, rollup, shape) {
+function importRecord(raw, format, rollup, shape, strictRoutes) {
   const outer = importFields(raw);
   const r = isRecord(outer.response?.body) && outer.response.body.usage ? importFields(outer.response.body) :
     isRecord(outer.message) && outer.message.usage ? importFields(outer.message) : outer;
@@ -302,10 +306,22 @@ function importRecord(raw, format, rollup, shape) {
   const result = { model, ...importCounts(r, u, source, endpoint) };
   if (endpoint) result.endpoint = endpoint;
   importMetadata(r, result, source);
+  if (strictRoutes) {
+    // Verification must never match distinct routes by silently losing a
+    // supplied path, or infer the original provider from a model name alone.
+    if (typeof r.provider !== 'string' || r.provider.toLowerCase() !== result.provider)
+      invalidImport('Verification requires an explicit provider on each request.');
+    for (const row of [outer, r]) {
+      if ([row.path, row.source_path, row.callsite_path].some(p => hasValue(p) && p !== result.path))
+        invalidImport('Verification requires one supported project-relative source path when supplied.');
+    }
+  }
   const usd = importCost(r, u, source);
   if (usd !== undefined) result.current_usd = usd;
   const unsupported = outer.response?.body?.usage ? 'batch pricing' : importCaveats(r, u, result);
   if (unsupported) result.unsupported = unsupported;
+  else if (source === 'ambiguous' && usd === undefined)
+    result.unsupported = 'Ambiguous cost_usd. Confirm the provider with --format or supply current_usd';
   const aggregate = rollup || r.num_model_requests !== undefined || r.n_requests !== undefined ||
     hasValue(r.request_count) || hasValue(r.requests) || hasValue(r.uncached_input_tokens) ||
     hasValue(r.input_uncached_tokens) || hasValue(r.start_time_iso) || r.object?.startsWith?.('organization.usage.');
@@ -336,7 +352,7 @@ function mergeImport(rows) {
 
 // Call validateUsage on this result before comparison. In particular, preserve
 // strict canonical envelopes as supplied, without dropping unexpected fields.
-export function normalizeUsage(text, { days, format = 'auto' } = {}) {
+export function normalizeUsage(text, { days, format = 'auto', strictRoutes = false } = {}) {
   if (!importFormats.includes(format)) invalidImport('Unknown import format.');
   const { data, shape } = parseExport(text);
   if (isRecord(data) && data.days !== undefined) {
@@ -361,7 +377,7 @@ export function normalizeUsage(text, { days, format = 'auto' } = {}) {
   let requests;
   const parsed = rows.map((raw, i) => {
     let row;
-    try { row = importRecord(raw, analytics ? 'omniroute' : format, rollup, shape); }
+    try { row = importRecord(raw, analytics ? 'omniroute' : format, rollup, shape, strictRoutes); }
     catch (e) {
       if (e.message?.startsWith('Invalid usage.')) throw new Error(e.message + ' Record ' + (i + 1) + '.');
       invalidImport('Cannot interpret record ' + (i + 1) + '.');

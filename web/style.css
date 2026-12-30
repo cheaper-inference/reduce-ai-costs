@@ -56,3 +56,16 @@ button.primary { font-size: 16px; padding: 12px 21px }
 #follow-up code { color: inherit; background: transparent; padding: 0 }
 .next-links { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; font-size: 14px; font-weight: 600 }
 .next-links a:first-child { padding: 10px 14px; border: 1px solid #adcf72; background: var(--lime); border-radius: 9px; text-decoration: none }
+
+#spend .inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+.settings:has(#days-field[hidden]) { grid-template-columns: 1fr }
+.settings select { max-width: 420px }
+#handoff details { margin-bottom: 18px }
+#handoff summary { font-weight: 550; text-decoration: underline; text-underline-offset: 3px }
+#follow-up button.primary { font-size: 14px; padding: 10px 14px; color: var(--ink); background: var(--lime); border-color: #adcf72 }
+#follow-up button.primary:hover { background: #b7eb5c }
+@media (max-width: 620px) {
+  #spend .inputs { grid-template-columns: minmax(0, 1fr) }
+  form .group { display: grid; grid-template-columns: 1fr 1fr; width: 100% }
+  form .group button { min-height: 40px; padding-inline: 4px }
+}

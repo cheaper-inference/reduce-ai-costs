@@ -1,10 +1,12 @@
 import { readdir, lstat, readFile } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { join, relative, sep, posix } from 'node:path';
+import { readSwitch } from './routing.mjs';
 
 const ignored = /^(?:node_modules|vendor|dist|build|coverage|out|target|venv|env|__pycache__|__tests__|tests?|specs?|docs?|examples?|fixtures?|samples?|mocks?|generated|site-packages)$/i;
 const sources = /\.(?:[mc]?[jt]sx?|py)$/i;
 const sdkNames = new Set(['openai', 'anthropic', 'google-genai', 'google-generativeai', '@anthropic-ai/sdk',
-  '@google/genai', '@google/generative-ai', '@ai-sdk/openai', '@ai-sdk/anthropic', '@ai-sdk/google', 'ai']);
+  '@google/genai', '@google/generative-ai', '@ai-sdk/openai', '@ai-sdk/anthropic', '@ai-sdk/google', 'ai',
+  '@langchain/openai', '@langchain/anthropic', 'langchain_openai', 'langchain_anthropic']);
 const literal = s => /^['"`]/.test(s) ? s.slice(1, -1) : undefined;
 
 // Preserve strings as single tokens. A prompt or comment that looks like code
@@ -86,11 +88,12 @@ function classifyTools(t, ends, start, fields, found) {
 function features(t, fields, start, end, method, ends, readFields) {
   const found = new Set();
   const has = (...keys) => keys.some(k => fields.has(k) && !['false', 'False', 'null', 'None'].includes(t[fields.get(k)]));
-  if (/stream/i.test(method) || has('stream')) found.add('streaming');
+  if (/stream/i.test(method) || has('stream', 'streaming')) found.add('streaming');
   if (has('tools', 'tool_choice', 'functions', 'function_call')) found.add('tools');
   if (has('tools')) classifyTools(t, ends, fields.get('tools'), readFields, found);
   if (has('functions') && t[fields.get('functions')] !== '[') found.add('dynamic_tools');
-  if (has('service_tier', 'serviceTier', 'zdr', 'region', 'extra_body')) found.add('pricing_options');
+  if (has('service_tier', 'serviceTier', 'zdr', 'region', 'extra_body', 'providerOptions', 'model_kwargs', 'modelKwargs'))
+    found.add('pricing_options');
   if (fields.has('...') || (!fields.size && start + 1 < end)) found.add('dynamic_options');
   if (has('reasoning', 'reasoning_effort', 'thinking', 'thinkingConfig')) found.add('reasoning');
   if (has('previous_response_id')) found.add('previous_response_id');
@@ -107,12 +110,15 @@ function features(t, fields, start, end, method, ends, readFields) {
   return [...found].sort();
 }
 
-function inspect(source, path, sdks, calls, modelMap) {
+function inspect(source, path, sdks, calls, modelMap, modules) {
   const python = path.endsWith('.py');
   const { t, lines, ends } = tokenize(source, python);
-  const sourceLines = source.split('\n');
+  const sourceLines = source.split(/\r?\n/);
   const imports = new Set(), constants = new Map(), clients = new Map(), models = new Map();
   const configs = new Map(), modelVars = new Map(), aliases = new Map();
+  const local = new Map(), counts = new Map();
+  const conditional = python && t.includes('_ci_os') && t.includes('"CHEAPER_INFERENCE_ENABLED"');
+  for (const word of t) if (/^\w+$/.test(word)) counts.set(word, (counts.get(word) ?? 0) + 1);
   const anthropic = python ? 'anthropic' : '@anthropic-ai/sdk';
   const google = python ? 'google-genai' : '@google/genai';
   const legacyGoogle = python ? 'google-generativeai' : '@google/generative-ai';
@@ -219,11 +225,47 @@ function inspect(source, path, sdks, calls, modelMap) {
   }
 
   for (let i = 0; i < t.length; i++) {
+    if (t[i] === (python ? 'import' : 'const') && lines[i - 1] !== lines[i]) {
+      const block = readSwitch(sourceLines, lines[i] - 1, python);
+      if (block) {
+        const sdk = block.provider === 'anthropic' ? anthropic : 'openai';
+        clients.set(block.name, { sdk, provider: block.provider, customBase: false, switchable: true });
+        sdks.add(sdk);
+        const nextLine = lines[i] + block.length;
+        while (lines[i + 1] < nextLine) i++;
+        continue;
+      }
+    }
     if (['from', 'import', 'require'].includes(t[i])) {
       const j = t[i + 1] === '(' ? i + 2 : i + 1;
       let name = literal(t[j]) ?? (python ? t[j] : undefined);
       if (python && name === 'google' && ['genai', 'generativeai'].includes(t[j + 2])) name = 'google-' + t[j + 2];
       if (sdkNames.has(name)) { imports.add(name); sdks.add(name); }
+      // Simple one-hop imports only. Do not load modules, read package
+      // configuration, guess named aliases from dependencies, or run code.
+      if (python && t[i] === 'from') {
+        const j = i + (t[i + 1] === '.' ? 2 : 1);
+        if (/^\w+$/.test(t[j]) && t[j + 1] === 'import' && /^\w+$/.test(t[j + 2])) {
+          const file = (j === i + 2 ? posix.join(posix.dirname(path), t[j]) : t[j]) + '.py';
+          local.set(t[j + 3] === 'as' ? t[j + 4] : t[j + 2], { files: [file], key: t[j + 2] });
+        }
+      }
+      if (!python && t[i] === 'import' && t[i + 1] === '{') {
+        const end = ends[i + 1], spec = literal(t[end + 2]);
+        if (t[end + 1] !== 'from' || !spec) continue;
+        for (let j = i + 2; j < end; j++) {
+          if (t[j] === ',') continue;
+          const key = t[j];
+          if (t[j + 1] === 'as') j += 2;
+          const id = t[j];
+          if (/^\.\.?\//.test(spec)) {
+            const target = posix.join(posix.dirname(path), spec);
+            const files = sources.test(target) ? [target] : ['js', 'ts', 'mjs', 'mts'].map(ext => target + '.' + ext);
+            local.set(id, { files, key });
+          } else if (['openai', 'anthropic', 'google'].includes(key) && spec === '@ai-sdk/' + key)
+            clients.set(id, { provider: key, sdk: spec, customBase: false });
+        }
+      }
     }
     if (t[i] === '=' && /^\w+$/.test(t[i - 1]) && t[i + 1] !== '=' &&
         (!python || lines[i - 2] !== lines[i] || t[i - 2] === ';')) {
@@ -264,6 +306,24 @@ function inspect(source, path, sdks, calls, modelMap) {
     const client = alias?.client ?? clients.get(name) ?? (t[first - 1] === '.' ? clients.get(first - 2) : undefined);
     let endpoint, sdk, provider, customBase = false, model, modelSource, modelEnv, args = i;
 
+    if (/^Chat(OpenAI|Anthropic)$/.test(method)) {
+      provider = method === 'ChatAnthropic' ? 'anthropic' : 'openai';
+      sdk = (python ? 'langchain_' : '@langchain/') + provider;
+      if (!imports.has(sdk)) continue;
+      const options = fields(i);
+      const id = options.get('model') ?? options.get('model_name') ?? options.get('modelName');
+      const responses = t[options.get('use_responses_api') ?? options.get('useResponsesApi')];
+      endpoint = provider === 'anthropic' ? 'messages'
+        : ['true', 'True'].includes(responses) ? 'responses' : ['false', 'False'].includes(responses) ? 'chat' : 'unknown';
+      const base = options.get('base_url') ?? options.get('baseURL') ?? options.get('openai_api_base') ?? options.get('anthropic_api_url');
+      customBase = base != null || options.has('configuration') || options.has('client') || options.has('...');
+      if (customBase) provider = route(value(base));
+      const meta = { sdk, provider, endpoint, customBase, ...resolve(id),
+        framework: features(t, options, i, ends[i], method, ends, fields) };
+      if (dest) clients.set(dest, meta);
+      clients.set(ends[i], meta);
+      continue;
+    }
     if (/^(?:Async)?(?:AzureOpenAI|OpenAI|Anthropic)$|^create(?:OpenAI|Anthropic|GoogleGenerativeAI)$|^GoogleGen(?:erative)?AI$/.test(method)
         || /(?:^|\.)genai\.Client$/.test(chain)) {
       provider = /Anthropic/.test(method) ? 'anthropic' : /OpenAI/.test(method) ? 'openai' : 'google';
@@ -276,6 +336,14 @@ function inspect(source, path, sdks, calls, modelMap) {
       customBase = base !== undefined || method.includes('Azure') || opaqueConfig || options.has('...');
       if (customBase) provider = route(value(base));
       const meta = { provider, sdk, customBase, retries: integer(options, "max_retries", "maxRetries") };
+      const exposed = python ? t[assign - 2] !== '.' && sourceLines[lines[first] - 1].startsWith(dest)
+        : t[assign - 2] === 'const' && t[assign - 3] === 'export';
+      if (dest && exposed && imports.has(sdk) && !customBase && ['openai', anthropic].includes(sdk) &&
+          boundary(ends[i]) && counts.get(dest) === 1)
+        modules.exports.set(path + ':' + dest, meta);
+      // A hand-edited conditional must not inherit the last branch's host.
+      if (conditional && dest)
+        meta.provider = 'unknown';
       if (dest) clients.set(dest, meta);
       clients.set(ends[i], meta);
       sdks.add(sdk);
@@ -301,7 +369,9 @@ function inspect(source, path, sdks, calls, modelMap) {
       if (dest) models.set(dest, entry);
       continue;
     }
-    if (/^(?:stream|generate)(?:Text|Object)$/.test(method)) {
+    if (client?.framework && /^(?:a)?(?:invoke|stream|batch)$/.test(method)) {
+      ({ provider, sdk, customBase, endpoint, model, modelSource, modelEnv } = client);
+    } else if (/^(?:stream|generate)(?:Text|Object)$/.test(method)) {
       const at = fields(i).get('model');
       const name = t[at], kind = t[at + 1] === '.' ? t[at + 2] : '';
       const meta = models.get(name) ?? clients.get(name);
@@ -352,6 +422,20 @@ function inspect(source, path, sdks, calls, modelMap) {
     sdks.add(sdk);
     const call = { path, line: lines[i], sdk, provider, model: model ?? null, endpoint, customBase,
       features: features(t, params, args, ends[args], alias ? chain.split('.').pop() : method, ends, fields) };
+    if (client?.framework) {
+      // The ordinary positional prompt is input, not a dynamic options bag.
+      let extra = false;
+      for (let j = i + 1; j < ends[i]; j++) {
+        if (ends[j] > j) j = ends[j];
+        else if (t[j] === ',' && j + 1 < ends[i]) extra = true;
+      }
+      const flags = call.features.filter(f => f !== 'dynamic_options' || extra || params.has('...'));
+      if (extra) flags.push('dynamic_options');
+      call.features = [...new Set([...client.framework, ...flags])].sort();
+    }
+    if (!client && provider === 'unknown' && local.has(name) && name === t[first] && counts.get(name) === 2)
+      modules.pending.push({ call, ...local.get(name) });
+    if (client?.switchable) call.switchable = true;
     const signals = hints(i, params, client);
     if (Object.keys(signals).length) call.hints = signals;
     if (modelEnv) call.modelEnv = modelEnv;
@@ -373,6 +457,7 @@ export async function scan(root, modelMap = {}, { onSource } = {}) {
   }
   if (!(await lstat(root)).isDirectory()) throw new Error('Choose a project directory, not a symlink.');
   const calls = [], sdks = new Set(), warnings = [];
+  const modules = { exports: new Map(), pending: [], files: new Set() };
   let files = 0, bytes = 0, skipped = 0;
   async function walk(dir) {
     let entries;
@@ -403,20 +488,30 @@ export async function scan(root, modelMap = {}, { onSource } = {}) {
       if (manifest) {
         for (const sdk of sdkNames) {
           if (name === 'package.json' ? source.includes('"' + sdk + '"')
-            : ['openai', 'anthropic', 'google-genai', 'google-generativeai'].includes(sdk) &&
+            : ['openai', 'anthropic', 'google-genai', 'google-generativeai', 'langchain_openai', 'langchain_anthropic'].includes(sdk) &&
               new RegExp('(?:^|[\\s"\'])' + sdk + '(?=[\\s"\'\\[<>=~!]|$)', 'm').test(source)) sdks.add(sdk);
         }
       } else {
         files++;
         const localPath = relative(root, file).split(sep).join('/');
+        modules.files.add(localPath);
         onSource?.(source, localPath);
         if (/ai|anthropic|claude|generat|stream|completions|responses|messages|embeddings|fetch|post/i.test(source)) {
-          inspect(source, localPath, sdks, calls, bindings);
+          inspect(source, localPath, sdks, calls, bindings, modules);
         }
       }
     }
   }
   await walk(root);
+  for (const { call, files, key } of modules.pending) {
+    const targets = files.filter(f => modules.files.has(f));
+    if (targets.length !== 1) continue;
+    const client = modules.exports.get(targets[0] + ':' + key);
+    if (client && call.sdk === client.sdk) {
+      call.provider = client.provider;
+      call.shared = true;
+    }
+  }
   if (skipped) warnings.push(`Skipped ${skipped} unreadable or oversized files or directories (1 MiB per file, 64 MiB total).`);
   const unused = new Set(bindings.keys());
   for (const c of calls) {

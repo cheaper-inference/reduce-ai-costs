@@ -377,3 +377,63 @@ test('rejects computed or escaped request keys while allowing nested arrays and 
   assert.equal(skipped.length, 6);
   assert.ok(skipped.every(e => e.reason === 'dynamic model or request options'));
 });
+
+test('exact multiline native constructors and verified recorder paths preserve the default route after patching', async t => {
+  const { scan } = await import('../skills/reduce-ai-costs/scripts/scan.mjs');
+  const { compare } = await import('../skills/reduce-ai-costs/scripts/compare.mjs');
+  const files = {
+    'server.ts': js.replace('const client = new Anthropic();', `import { trackUsage } from "reduce-ai-costs";
+const client = new Anthropic({
+  apiKey: process.env.ANTHROPIC_API_KEY,
+});
+trackUsage(client, { path: "server.ts", verify: true });`),
+    'bot.py': 'import os\nfrom reduce_ai_costs import track_usage\n' + py.replace('client = OpenAI()', `client = OpenAI(
+    api_key=os.environ["OPENAI_API_KEY"],
+)
+track_usage(client, verify=True, path="bot.py")`),
+  };
+  const { root, read } = await setup(t, files);
+  const plan = await planMigration(root, { models });
+  assert.equal(plan.edits.length, 2, JSON.stringify(plan.skipped));
+  for (const edit of plan.edits) {
+    assert.match(edit.diff, /,3 \+/);
+    await applyEdit(root, edit);
+  }
+  const inventory = await scan(root);
+  assert.deepEqual(inventory.calls.map(c => [c.path, c.provider, c.switchable, c.customBase]), [
+    ['bot.py', 'openai', true, false], ['server.ts', 'anthropic', true, false],
+  ]);
+  const report = compare(inventory, { models }, {
+    requests: inventory.calls.map(({ provider, model, endpoint, path }) => ({ provider, model, endpoint, path, input: 20, output: 5 })),
+  });
+  assert.equal(report.coverage.comparedRequests, 2);
+  assert.match(report.warnings.join(' '), /original provider baseline/);
+  const again = await planMigration(root, { models });
+  assert.equal(again.edits.length, 0);
+  assert.ok(again.skipped.every(e => e.reason.includes('already installed')));
+  for (const file of Object.keys(files)) {
+    const source = await read(file);
+    await writeFile(join(root, file), source.replace('api.cheaperinference.com', 'other.example'));
+  }
+  const tampered = await scan(root);
+  assert.ok(tampered.calls.every(c => !c.switchable && c.provider === 'unknown'));
+});
+
+test('recorder options and multiline constructors must be strictly verifiable', async t => {
+  const inject = opts => js.replace('const client = new Anthropic();',
+    'import { trackUsage } from "reduce-ai-costs";\nconst client = new Anthropic();\ntrackUsage(client, ' + opts + ');');
+  const { root } = await setup(t, {
+    'valid.ts': inject('{ path: "valid.ts" }'),
+    'client.ts': inject('{ path: "client.ts" }'),
+    'wrong.ts': inject('{ path: "unrelated.ts" }'),
+    'callback.ts': inject('{ path: selectFile(), verify: true }'),
+    'override.ts': inject('{ path: "override.ts", ...extra }'),
+    'duplicate.ts': inject('{ verify: true, verify: true }'),
+    'bad.ts': js.replace('new Anthropic()', 'new Anthropic({\n  apiKey:"never-print-this"\n})'),
+    'bad.py': py.replace('OpenAI()', 'OpenAI(\n    api_key=os.getenv("OPENAI_API_KEY"),\n    base_url=other,\n)'),
+  });
+  const report = await planMigration(root, { models });
+  assert.deepEqual(report.edits.map(e => e.path), ['client.ts', 'valid.ts']);
+  assert.equal(report.skipped.length, 6);
+  assert.doesNotMatch(JSON.stringify(report), /never-print-this/);
+});

@@ -12,3 +12,6 @@ dist/
 *.whl
 ai-costs*.html
 ai-usage.jsonl
+ai-usage-before.jsonl
+ai-usage-after.jsonl
+ai-costs-usage.json

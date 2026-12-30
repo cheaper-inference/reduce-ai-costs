@@ -2,7 +2,7 @@
   "name": "reduce-ai-costs",
   "displayName": "Reduce AI Costs",
   "description": "Find model calls and costly patterns in your code. Compare inference rates and token usage offline, or ask the bundled skill for a guided audit.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "cheaper-inference",
   "icon": "icon.png",
   "license": "SEE LICENSE IN LICENSE",

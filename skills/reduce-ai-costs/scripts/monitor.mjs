@@ -8,9 +8,11 @@ import { compare, validateUsage } from './compare.mjs';
 const catalogUrl = 'https://api.cheaperinference.com/public/models';
 const dimensions = ['input', 'output', 'cache_read', 'cache_write'];
 const help = `reduce-ai-costs monitor [--base DIR] [--root DIR] [--catalog FILE] [--usage FILE]
-                        [--budget-usd USD] [--json]
+                        [--budget-usd USD] [--fail-on-increase] [--json]
 Compare checked-out source trees at the same public prices, or review one tree.
 Usage belongs to the base, or to the current tree when --base is omitted.
+--fail-on-increase requires --base. Check each changed route at provider list rates,
+using attributed monthly usage when supplied, otherwise the standard token basket.
 A monthly provider list budget requires usage. Exit 2 means over budget or incomplete.`;
 
 const signature = c => JSON.stringify([c.model, [...c.features].sort()]);
@@ -150,7 +152,12 @@ export function monitorReport({ base, head, usage, catalog, budgetUsd }) {
   const full = !warnings && !unmatched && !rows.some(r => ['added', 'removed'].includes(r.change));
   const monthlyList = full ? sumAll(rows, 'after', 'monthlyList') : null;
   const monthlyCheaper = full ? sumAll(rows, 'after', 'monthlyCheaper') : null;
+  const metric = usage ? 'monthlyListDelta' : 'unitListDelta';
+  const regressions = base ? rows.filter(row => row.change === 'changed' && row[metric] > 1e-9).length : 0;
+  const inconclusive = !!base && (!full || rows.some(row =>
+    (row.change === 'changed' && row[metric] === null) || (usage && row[metric] === null)));
   return { comparison: !!base, basket, rows, warnings, unmatched,
+    regressions, inconclusive, metric,
     days: usage?.days ?? null, hasUsage: !!usage, monthlyList, monthlyCheaper,
     previousMonthlyList: full && base ? sumAll(rows, 'before', 'monthlyList') : null,
     budgetUsd: budgetUsd ?? null, status: budgetUsd == null ? 'review' : monthlyList == null
@@ -164,6 +171,10 @@ function render(report) {
     'USD at public base rates for **1M input + 250K output tokens** per row.' +
       (report.comparison ? ' Both revisions use one price snapshot. Changes in parentheses are per basket.' : ''),
     'A question mark means missing prices, usage or unverified compatibility. No spend is inferred from call counts.', ''];
+  if (report.regressions) lines.push('**Cost increase detected on ' + report.regressions +
+    (report.regressions === 1 ? ' route' : ' routes') + '** at provider list rates for ' +
+    (report.hasUsage ? 'the supplied monthly volume.' : 'the fixed token basket.'), '');
+  if (report.inconclusive) lines.push('**Incomplete comparison.** Review unmatched calls, missing prices and scan coverage.', '');
   if (report.hasUsage) {
     lines.push('Monthly provider list estimate **' + usd(report.monthlyList) + '**. Cheaper Inference **' +
       usd(report.monthlyCheaper) + '**. ' + (report.days ? 'Scaled from ' + report.days + ' days to 30.' : 'Using monthly usage.'), '');
@@ -185,7 +196,8 @@ function render(report) {
         return values.map(s => usd(s[key])).join(' → ') +
           (delta == null || delta === 0 ? '' : ' (' + (delta > 0 ? '+' : '-') + usd(Math.abs(delta)) + ')');
       };
-      const cells = [r.change, literal(r.path) + ' ' + literal(r.endpoint),
+      const label = r[report.metric] > 1e-9 ? '↑ increase' : r.change;
+      const cells = [label + (label !== r.change ? ' (changed)' : ''), literal(r.path) + ' ' + literal(r.endpoint),
         values.map(s => literal(s.model)).join(' → '), amount('unitList'), amount('unitCheaper')];
       if (report.hasUsage) cells.push(amount('monthlyList'), amount('monthlyCheaper'));
       lines.push('| ' + cells.join(' | ') + ' |');
@@ -198,7 +210,7 @@ function render(report) {
 function actionOptions() {
   const env = process.env;
   return { root: env.COST_ROOT, base: env.COST_BASE, catalog: env.COST_CATALOG, usage: env.COST_USAGE,
-    'budget-usd': env.COST_BUDGET, comment: env.COST_COMMENT === 'true' };
+    'budget-usd': env.COST_BUDGET, 'fail-on-increase': env.COST_FAIL_INCREASE === 'true', comment: env.COST_COMMENT === 'true' };
 }
 
 function contains(root, path) {
@@ -252,11 +264,12 @@ export async function monitor(argv) {
   const github = argv.length === 1 && argv[0] === '--github' && process.env.GITHUB_ACTIONS === 'true';
   const string = { type: 'string' };
   const args = github ? actionOptions() : parseArgs({ args: argv, options: {
-    root: string, base: string, usage: string, catalog: string, 'budget-usd': string, json: { type: 'boolean' },
+    root: string, base: string, usage: string, catalog: string, 'budget-usd': string, 'fail-on-increase': { type: 'boolean' }, json: { type: 'boolean' },
   } }).values;
   const workspace = github ? await realpath(process.env.GITHUB_WORKSPACE) : null;
   const root = await checkedPath(args.root || '.', workspace, true);
   const basePath = args.base ? await checkedPath(args.base, workspace, true) : null;
+  if (args['fail-on-increase'] && !basePath) throw new Error('--fail-on-increase requires --base.');
   if (basePath && (contains(root, basePath) || contains(basePath, root)))
     throw new Error('Use separate base and head checkouts.');
   const budget = args['budget-usd'];
@@ -270,9 +283,12 @@ export async function monitor(argv) {
   const markdown = render(report);
   if (github) {
     await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown);
+    if (report.regressions) console.log('::warning title=AI costs increased::Provider list cost increased on ' +
+      report.regressions + ' matched route(s). See the job summary for assumptions.');
     if (args.comment) await comment(markdown);
   } else console.log(args.json ? JSON.stringify(report, null, 2) : markdown);
-  if (['over budget', 'incomplete'].includes(report.status)) process.exitCode = 2;
+  if (['over budget', 'incomplete'].includes(report.status) ||
+      (args['fail-on-increase'] && (report.regressions || report.inconclusive))) process.exitCode = 2;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

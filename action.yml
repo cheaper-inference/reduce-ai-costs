@@ -21,6 +21,10 @@ inputs:
   budget-usd:
     description: Monthly provider list budget, failing if exceeded or usage cannot be fully attributed
     required: false
+  fail-on-increase:
+    description: Fail on a matched provider list price increase or an inconclusive comparison (requires base)
+    required: false
+    default: 'false'
   comment:
     description: Post a report on a trusted same-repository pull request with an explicit token
     default: 'false'
@@ -39,6 +43,7 @@ runs:
         COST_USAGE: ${{ inputs.usage }}
         COST_CATALOG: ${{ inputs.catalog }}
         COST_BUDGET: ${{ inputs.budget-usd }}
+        COST_FAIL_INCREASE: ${{ inputs.fail-on-increase }}
         COST_COMMENT: ${{ inputs.comment }}
         COST_GITHUB_TOKEN: ${{ inputs.github-token }}
       run: node "$GITHUB_ACTION_PATH/skills/reduce-ai-costs/scripts/monitor.mjs" --github

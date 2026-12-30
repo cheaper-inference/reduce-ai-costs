@@ -10,7 +10,7 @@ const execute = promisify(execFile);
 const entry = fileURLToPath(new URL('./bin.mjs', import.meta.url));
 const modern = '2026-07-28';
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const serverInfo = { name: 'reduce-ai-costs', version: '1.2.0' };
+const serverInfo = { name: 'reduce-ai-costs', version: '1.4.0' };
 const capabilities = { tools: {} };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -70,7 +70,7 @@ function summarize(report) {
   const rows = report.rows?.slice(0, 25).map(r => ({
     model: r.model, catalogId: r.catalogId, provider: r.provider, endpoint: r.endpoint, issues: r.issues, basis: r.basis, priceOnly: r.priceOnly,
     list: r.list, quote: r.quote, threshold: r.threshold, hasUsage: r.hasUsage,
-    current: r.current, estimated: r.estimated, savings: r.savings,
+    current: r.current, estimated: r.estimated, savings: r.savings, patchable: r.patchable, attribution: r.attribution,
     callCount: r.calls.length, calls: r.calls.slice(0, 3).map(call),
   }));
   const out = {
@@ -78,7 +78,7 @@ function summarize(report) {
     sampleOnly: report.sampleOnly, coverage: report.coverage,
     insights: report.insights?.slice(0, 12).map(({ category, title, detail, action, model }) =>
       ({ category, title, detail, action, model })),
-    totals: report.totals, benchmark: report.benchmark, warningCount: report.warnings.length, rowCount: report.rows?.length,
+    totals: report.totals, patchableSavingsUsd: report.plan?.savings, benchmark: report.benchmark, warningCount: report.warnings.length, rowCount: report.rows?.length,
     rows, callCount: report.calls?.length, calls: report.calls?.slice(0, 50).map(call),
     truncated: report.insights?.length > 12 || (report.rows ? report.rows.length > 25 || report.rows.some(r => r.calls.length > 3)
       : report.calls.length > 50),

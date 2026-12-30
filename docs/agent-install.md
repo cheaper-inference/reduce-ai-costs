@@ -13,7 +13,7 @@ You can also use the [Claude Code marketplace](distribution.md#claude-code-marke
 Open the project you want to audit. Run this command with Node.js 18.3+ and npm, replacing `codex` with your agent from the table.
 
 ```sh
-npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.3.0 install --agent codex
+npx --yes https://codeload.github.com/cheaper-inference/reduce-ai-costs/tar.gz/v1.4.0 install --agent codex
 ```
 
 If you already [installed the CLI](../README.md#install-and-run), use `reduce-ai-costs install --agent codex` instead. The installer copies the skill, its scripts and its references. It does not configure an account, install an SDK into your application or change your routing.

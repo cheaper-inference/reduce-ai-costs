@@ -21,7 +21,7 @@ if (catalog && usage) {
   tokens = validateUsage(await json(usage));
   report = { ...compare(inventory, snapshot, tokens), source: 'Local pricing snapshot' };
 }
-report.insights = insights(inventory, tokens);
+report.insights = insights(inventory, tokens, report.rows);
 const lines = ['Reduce AI Costs  /  Offline review', '', render(report).replace(/\*\*/g, '')];
 if (!tokens) {
   if (!inventory.calls.length) lines.push('No recognized calls. Check for wrappers or dynamically selected models.');

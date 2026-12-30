@@ -16,7 +16,7 @@ Review the covered calls, pricing basis, exclusions and proposed diff. Without a
 reduce-ai-costs save --usage ai-usage.jsonl --model gpt-5.4-mini --file src/chat.ts --apply
 ```
 
-Replace the model and path with those in your preview. The command rechecks eligibility before writing. A list-price saving may disappear when you apply your negotiated rates. Verify billing before switching traffic.
+Replace the model and path with those in your preview. Repeat the same source, catalog and period options, including `--model-map FILE` if used in the [savings preview](save.md#resolve-ambiguous-traffic). The command rechecks eligibility before writing. A list-price saving may disappear when you apply your negotiated rates. Verify billing before switching traffic.
 
 ## Preview and apply without a usage file
 
@@ -35,7 +35,7 @@ The model filter matches the ID in the application. It selects every eligible fi
 
 The automatic patch covers direct server-side Python and Node.js SDK calls with literal models and unambiguous imports. Examples include `client = OpenAI()`, `client = AsyncAnthropic()` and `const client = new Anthropic();` after imports. Each file must have one client, one model and one supported call pattern. The tool preserves the call arguments, including tools, token limits and streaming.
 
-The constructor may also explicitly use the provider's own environment key as its sole option on one line. The following examples use the optional usage recorder. The patch keeps that call in place and restores the original constructor when the switch is off.
+The constructor may also explicitly use the provider's own environment key as its sole option. Short multiline constructors are supported. The following examples use the optional usage recorder. The patch keeps that call in place and restores the original constructor when the switch is off.
 
 ```js
 import OpenAI from "openai";
@@ -54,7 +54,7 @@ client = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
 track_usage(client)
 ```
 
-Use the direct call shown above immediately after creating the client. Custom wrappers or recorder options require manual review. The recorder skips custom hosts, including Cheaper Inference. Compare costs on a switched worker using provider billing or separate telemetry.
+Use the direct call shown above immediately after creating the client. The patcher also accepts a literal `path` matching the current project-relative filename and a literal boolean `verify` on that line. Other recorder options or wrappers require manual review. The default recorder skips custom hosts, including Cheaper Inference. Enable verification explicitly to record a pilot.
 
 It skips files with suspicious credential patterns, custom routes, shared clients, unclear bindings, unsupported endpoints or features and missing token prices. Static analysis can miss runtime overrides, imports outside the scan and dynamically accessed clients. Check the installed SDK version, deployment environment, regional and retention requirements, and every place the client is used. Keep secrets on the server.
 
@@ -74,6 +74,20 @@ Use `api_key` in Python or `apiKey` in Node.js. The Anthropic SDK adds `/v1/mess
 3. Test both branches with mock responses. Check paths, headers, streamed events, tool calls, retries, error handling and rollback. A catalog match cannot establish quality, latency or billed cache hits.
 4. With traffic approval, set `CHEAPER_INFERENCE_ENABLED=1` on **one worker** and restart it. The flag affects all patched clients in that process. Compare its bill, errors and latency with the original workers before expanding. The app makes normal billable requests when enabled.
 5. To roll back, unset the flag and restart the patched workers. The original provider credentials must remain available. To remove the patch entirely, revert its commit or just its reviewed hunks, preserving other edits.
+
+## Measure the pilot
+
+With permission, replace the recorder call immediately after client creation in each build. For a single route, use `trackUsage(client, { verify: true, path: "src/chat.ts" })` or `track_usage(client, verify=True, path="src/chat.py")`. Replace the path with the actual project-relative file or omit it on both sides. Use the same model and endpoint for comparable tasks and change only the route. Keep each log in a private writable directory with one writer. Ignore both files in version control.
+
+The original OpenAI or Anthropic route writes `ai-usage-before.jsonl`. The recognized Cheaper Inference route writes `ai-usage-after.jsonl`. This optional mode records outcomes and latency for observed requests alongside token counts. Check recorder counters, application telemetry and provider totals for missing traffic. Python streams remain outside recorder coverage. Repeating a source audit recognizes an unchanged generated switch and compares the original baseline. It cannot tell you which branch ran.
+
+```sh
+reduce-ai-costs verify --before ai-usage-before.jsonl --after ai-usage-after.jsonl
+```
+
+From an installed skill use `node "<skill-dir>/scripts/audit.mjs" verify` with the same options. Supply `--days 7` only if each file contains seven complete days. This labels the period without filtering dates or extrapolating. Use `--json` for structured results. Verification makes no inference requests.
+
+Compare cost per successful request, failures, median and p95 latency, request volume and token mix on each matched model, endpoint and optional path. Check output quality independently. When every request on both sides includes `current_usd`, the comparison uses reported charges, including failed attempts. Token-only logs use estimated prices from one public catalog download or an offline `--catalog FILE`. Failed attempts need reported charges for cost comparison. Exit code 2 means some routes could not be priced. Review missing or mixed evidence before expanding traffic.
 
 ## Optional draft PR
 
