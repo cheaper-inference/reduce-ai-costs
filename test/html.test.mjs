@@ -357,16 +357,16 @@ test('exported locations are distinct from source matches and absent from anonym
   const report = {
     rows: [
       { ...lower, model: 'private-model', priceOnly: true, usagePath: 'private/path.ts', usageLine: 25 },
-      { ...higher, priceOnly: true, usagePath: 'unsafe><script>evil()</script>.py' },
+      { ...higher, priceOnly: true, usagePath: 'unsafe><SCRIPT>evil()</SCRIPT>.py' },
       { model: 'skipped', usagePath: 'private/location.py', usageLine: 12, issues: ['outside pricing tier'] },
     ],
   };
   const html = markup(report);
   assert.match(html, /<b>private\/path\.ts:25<\/b>/);
   assert.match(html, /Path from export · Price only/);
-  assert.match(html, /unsafe&gt;&lt;script&gt;evil/);
+  assert.match(html, /unsafe&gt;&lt;SCRIPT&gt;evil/);
   assert.match(html, /private\/location\.py:12/);
-  assert.doesNotMatch(html, /<script>|Eligible for preview/);
+  assert.doesNotMatch(html, /<script\b|Eligible for preview/i);
   const anon = renderHTML(report, { anonymous: true });
   assert.doesNotMatch(anon, /private-model|private\/|evil|unsafe&gt;|outside pricing tier/);
 });
