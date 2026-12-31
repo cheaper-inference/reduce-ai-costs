@@ -1,5 +1,6 @@
-# Reduce AI Costs for VS Code
-
+# Reduce AI Costs forafeg VSCodes
+jgsuqwsbsvgw
+vs
 Find which files call AI models and where retries, large output limits or repeated calls deserve a closer look. Compare the same models at Cheaper Inference rates with your own usage data.
 
 ## Run an offline review
